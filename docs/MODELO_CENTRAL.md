@@ -11,6 +11,11 @@ Actualizado: 27 de octubre de 2026.
 | movimiento_financiero | id_mov_fin PK, id_operacion FK UNIQUE, id_cuenta FK, tipo_flujo, monto, fecha_movimiento, descripcion nullable |
 | cuenta_financiera | id_cuenta PK CHECK = 1, nombre, saldo_inicial, moneda CLP, activa, fecha_apertura |
 
+La migración incremental 08 agrega `factura_proveedor`, `solicitud_pago` y
+`evento_outbox` (3 FK internas más), descritas en
+[CONTRATO_INTEGRACION_COMPRAS.md](CONTRATO_INTEGRACION_COMPRAS.md#6-migración-incremental-08).
+Las seis tablas centrales y sus reglas no cambian.
+
 Las PK son BIGINT IDENTITY; importes NUMERIC(15,2); fechas de cuentas DATE y
 fechas de operaciones TIMESTAMPTZ. Las cinco FK son internas. No hay maestros
 externos dentro del esquema Finanzas.
@@ -52,7 +57,7 @@ Para volver atrás se restaura el dump en otra base y se verifica antes de susti
 la base de trabajo; no hay una migración inversa que reconstruya cuotas perdidas.
 
 01, 02 y 04 permanecen como historial de instalación. Una base nueva aplica
-01 → 02 → 04 → 06 y termina con seis tablas. No reaplicar scripts anteriores a 06
+01 → 02 → 04 → 06 → 08 y termina con seis tablas centrales y tres de integración. No reaplicar scripts anteriores a 06
 sobre una base migrada. No repetir 06: los renombres identifican su aplicación.
 
 ## Validación de referencias externas

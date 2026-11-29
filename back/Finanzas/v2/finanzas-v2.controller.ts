@@ -2,6 +2,8 @@ import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Param
 import { CrearCuentaCobrarDto, CrearCuentaPagarDto, CrearOperacionDto, DecisionOperacionDto, FiltrosCuentaDto, FiltrosOperacionDto } from './finanzas-v2.dto';
 import { FinanzasV2Service } from './finanzas-v2.service';
 import { ADMIN_PRUEBA, MockAdminGuard } from './mock-admin.guard';
+import { IntegracionComprasService } from './compras/integracion-compras.service';
+import { OutboxService } from './outbox/outbox.service';
 @Injectable()
 export class IdFinanzasPipe implements PipeTransform<string, string> {
   transform(value: string) {
@@ -11,12 +13,22 @@ export class IdFinanzasPipe implements PipeTransform<string, string> {
 }
 @Controller('api/finanzas')
 export class FinanzasSaludController {
-  constructor(private readonly service: FinanzasV2Service, private readonly admin: MockAdminGuard) {}
+  constructor(
+    private readonly service: FinanzasV2Service,
+    private readonly admin: MockAdminGuard,
+    private readonly compras: IntegracionComprasService,
+    private readonly outbox: OutboxService,
+  ) {}
 
   @Get('salud')
   async salud() {
     const salud = await this.service.health();
-    return { ...salud, autenticacion: this.admin.habilitado ? 'mock-local' : 'no-configurada' };
+    return {
+      ...salud,
+      autenticacion: this.admin.habilitado ? 'mock-local' : 'no-configurada',
+      integracion_compras: (await this.compras.disponible()) ? 'activa' : 'migracion-08-pendiente',
+      outbox: this.outbox.modoPublicador,
+    };
   }
 }
 

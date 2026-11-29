@@ -15,6 +15,17 @@ Prefijo: `/api/finanzas`. BIGINT y NUMERIC se devuelven como cadenas.
 | POST | /operaciones/:id/decision | Rechazar o aprobar y ejecutar atómicamente |
 | GET | /caja/saldo | Vista de saldo |
 | GET | /movimientos | Movimientos confirmados |
+| POST | /integracion/compras/facturas-validadas | Recibir factura validada por Compras (idempotente) |
+| GET | /integracion/compras/facturas-validadas/:id_factura_compras | Factura y saldo disponible |
+| POST | /integracion/compras/solicitudes-pago | Solicitar el pago de una factura (idempotente) |
+| GET | /integracion/compras/solicitudes-pago/:referencia_externa | Estado y resultado de la solicitud |
+| GET | /facturas-proveedor | Facturas recibidas; filtros orden_compra y proveedor |
+| GET | /eventos | Notificaciones del Outbox (pull) por destinatario y cursor |
+| GET | /eventos/resumen | Conteo del Outbox por destinatario y estado |
+| POST | /eventos/:id_evento/reintentar | Reencolar un evento fallido |
+
+Las rutas de integración requieren la migración 08. Contrato completo, validaciones y
+formato de notificación: [CONTRATO_INTEGRACION_COMPRAS.md](../../../docs/CONTRATO_INTEGRACION_COMPRAS.md).
 
 Se retiran /pagos y /pagos/:id/ejecutar. No existe ejecución separada.
 Los consumidores deben actualizar rutas, id_operacion, fecha_ejecucion y estados.

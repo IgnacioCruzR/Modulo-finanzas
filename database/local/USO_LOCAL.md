@@ -73,12 +73,18 @@ docker compose cp postgres:/tmp/antes-central.dump database/backups/antes-centra
 Get-Content -Raw database/local/sql/06_modelo_central.sql | docker compose exec -T postgres psql -U erp_user -d erp_local -v ON_ERROR_STOP=1
 ```
 Revisar el código de salida de psql: si falla no iniciar la API nueva.
+Después de 06, aplicar la migración incremental 08 (integración con Compras y Outbox):
+```powershell
+Get-Content -Raw database/local/sql/08_integracion_compras.sql | docker compose exec -T postgres psql -U erp_user -d erp_local -v ON_ERROR_STOP=1
+```
+08 se niega a ejecutarse dos veces. Para deshacerla en desarrollo, usar
+`08_integracion_compras.down.sql`, que se detiene si ya hay facturas o solicitudes.
 Reconstruir e iniciar los tres servicios cuando la migración haya confirmado.
 No repetir 06 sobre una base ya migrada. Detalles y bloqueos en
 [MODELO_CENTRAL.md](../../docs/MODELO_CENTRAL.md).
 
-Una instalación nueva aplica 01, 02, 04 y 06 automáticamente; termina con seis
-tablas. Los scripts anteriores son historial y no deben reaplicarse después.
+Una instalación nueva aplica 01, 02, 04, 06 y 08 automáticamente; termina con seis
+tablas centrales y tres de integración. Los scripts anteriores son historial y no deben reaplicarse después.
 
 ## Datos de desarrollo
 ```powershell

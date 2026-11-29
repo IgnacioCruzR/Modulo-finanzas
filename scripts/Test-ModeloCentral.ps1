@@ -44,6 +44,10 @@ try {
   $taskCount = & docker exec $taskPg psql -U erp_user -d preflight_qa -Atc 'SELECT count(*) FROM finanzas.pago'
   if ($taskCount -ne '5') { throw 'El rollback del preflight no conservó los datos.' }
   Invoke-TaskSql erp_local 'database/local/sql/06_modelo_central.sql'
+  # 08 es aditiva: se comprueba ida, reversa e ida sobre una copia antes de aplicarla.
+  Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local migracion08_qa
+  foreach ($file in @('08_integracion_compras.sql','08_integracion_compras.down.sql','08_integracion_compras.sql')) { Invoke-TaskSql migracion08_qa "database/local/sql/$file" }
+  Invoke-TaskSql erp_local 'database/local/sql/08_integracion_compras.sql'
   Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e API_HOST=0.0.0.0 $taskApiImage
   $taskReady=$false
   for ($attempt=0; $attempt -lt 30; $attempt++) {

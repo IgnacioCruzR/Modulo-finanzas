@@ -17,3 +17,28 @@ Content-Type: application/json
 
 ### Saldo y movimientos
 GET {{baseUrl}}/caja/saldo
+
+### ---- Integración Compras (requiere migración 08) ----
+### Recibir factura validada (reenviar el mismo cuerpo devuelve 200)
+POST {{baseUrl}}/integracion/compras/facturas-validadas
+Content-Type: application/json
+
+{"id_factura_compras":501,"id_oc":7001,"id_proveedor":42,"rut_proveedor":"76.086.428-5","tipo_dte":33,"folio":1001,"monto_neto":100000,"monto_iva":19000,"monto_total":119000,"fecha_emision":"2026-11-20","fecha_vencimiento":"2026-12-20","fecha_validacion":"2026-11-21T10:00:00-03:00","id_validador":7}
+
+### Factura y saldo disponible
+GET {{baseUrl}}/integracion/compras/facturas-validadas/501
+
+### Solicitar pago parcial de la factura
+POST {{baseUrl}}/integracion/compras/solicitudes-pago
+Content-Type: application/json
+
+{"referencia_externa":"SP-2026-0001","id_factura_compras":501,"monto":100000,"metodo_pago":"transferencia","id_solicitante":7}
+
+### Resultado de la solicitud (aprobar luego con /operaciones/:id/decision)
+GET {{baseUrl}}/integracion/compras/solicitudes-pago/SP-2026-0001
+
+### Notificaciones para Compras (pull con cursor)
+GET {{baseUrl}}/eventos?destinatario=compras&desde_secuencia=0&limite=100
+
+### Estado del Outbox
+GET {{baseUrl}}/eventos/resumen

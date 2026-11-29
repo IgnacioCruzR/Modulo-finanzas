@@ -18,14 +18,15 @@ async function invalidTransaction(sql) {
 test('Modelo central: migración, API e integridad PostgreSQL', async t => {
   await db.connect();
   try {
-    await t.test('preserva historial y saldo; seis tablas y cinco FK', async () => {
-      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE'")).n, 6);
-      assert.equal((await scalar("SELECT count(*)::int n FROM pg_constraint WHERE connamespace='finanzas'::regnamespace AND contype='f'")).n, 5);
+    await t.test('preserva historial y saldo; seis tablas centrales + tres de 08 y ocho FK internas', async () => {
+      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE'")).n, 9);
+      assert.equal((await scalar("SELECT count(*)::int n FROM pg_constraint WHERE connamespace='finanzas'::regnamespace AND contype='f'")).n, 8);
       assert.equal((await scalar('SELECT saldo_actual FROM finanzas.v_saldo_caja')).saldo_actual, '10030000.00');
       assert.equal((await scalar('SELECT count(*)::int n FROM finanzas.operacion_financiera')).n, 4);
       assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.columns WHERE table_schema='finanzas' AND column_name IN ('id_cliente','id_proveedor','cantidad_cuotas')")).n, 0);
       const salud = await req('/salud');
       assert.equal(salud.modo, 'transaccional');
+      assert.equal(salud.integracion_compras, 'activa');
       assert.equal(salud.autenticacion, 'mock-local');
       await req('/pagos', undefined, 404);
       await req('/operaciones/1/ejecutar', {}, 404);
@@ -110,6 +111,48 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       await invalidTransaction('UPDATE finanzas.cuenta_cobrar SET saldo_pendiente=49 WHERE id_cxc=' + cxc.id_cxc);
       await invalidTransaction("INSERT INTO finanzas.cuenta_financiera(nombre) VALUES('Segunda caja')");
       await invalidTransaction("UPDATE finanzas.operacion_financiera SET estado='ejecutada',fecha_ejecucion=now() WHERE estado='pendiente'");
+    });
+    await t.test('Compras: factura validada, solicitud de pago, resultado y Outbox', async () => {
+      const factura = { id_factura_compras: 501, id_oc: 7001, id_proveedor: 42, rut_proveedor: '76.086.428-5', folio: 1001,
+        monto_neto: 100000, monto_iva: 19000, monto_total: 119000, fecha_emision: '2026-11-20',
+        fecha_validacion: '2026-11-21T10:00:00-03:00', id_validador: 7 };
+      const f = await req('/integracion/compras/facturas-validadas', factura, 201);
+      assert.equal(f.rut_proveedor, '76086428-5');
+      assert.equal(f.saldo_disponible, '119000.00');
+      assert.equal(f.obligacion.monto_total, '119000.00');
+      assert.equal((await req('/integracion/compras/facturas-validadas', factura, 200)).id_factura, f.id_factura);
+      await req('/integracion/compras/facturas-validadas', { ...factura, id_validador: 8 }, 409);
+      await req('/integracion/compras/facturas-validadas', { ...factura, id_factura_compras: 502, folio: 2, rut_proveedor: '76086428-4' }, 400);
+      await req('/integracion/compras/facturas-validadas', { ...factura, id_factura_compras: 503, folio: 3, monto_total: 1 }, 400);
+      await req('/integracion/compras/facturas-validadas', { ...factura, id_factura_compras: 504, folio: 4, monto_neto: 1.5 }, 400);
+      await req('/integracion/compras/facturas-validadas', { ...factura, id_factura_compras: 505, folio: 5, fecha_validacion: '2026-11-21T10:00:00' }, 400);
+      await req('/integracion/compras/facturas-validadas', { ...factura, id_factura_compras: 506, folio: 6, id_oc: 999999 }, 400);
+      await req('/integracion/compras/facturas-validadas', { ...factura, id_factura_compras: 507, folio: 7, extra: 1 }, 400);
+      await req('/integracion/compras/facturas-validadas/501');
+
+      const solicitud = { referencia_externa: 'SP-2026-0001', id_factura_compras: 501, monto: 100000, id_solicitante: 7 };
+      const s1 = await req('/integracion/compras/solicitudes-pago', solicitud, 201);
+      assert.equal(s1.estado, 'pendiente');
+      assert.equal(s1.referencias.id_oc, '7001');
+      assert.equal((await req('/integracion/compras/solicitudes-pago', solicitud, 200)).id_operacion, s1.id_operacion);
+      await req('/integracion/compras/solicitudes-pago', { ...solicitud, monto: 1 }, 409);
+      await req('/integracion/compras/solicitudes-pago', { ...solicitud, referencia_externa: 'SP-2026-0002', monto: 19000.01 }, 409);
+      await req('/integracion/compras/solicitudes-pago', { ...solicitud, referencia_externa: 'SP-2026-0003', id_factura_compras: 999 }, 404);
+      await req('/integracion/compras/solicitudes-pago', { ...solicitud, referencia_externa: 'con espacio' }, 400);
+
+      await req('/operaciones/' + s1.id_operacion + '/decision', { decision: 'aprobada', metodo_pago: 'transferencia' });
+      const r1 = await req('/integracion/compras/solicitudes-pago/SP-2026-0001');
+      assert.equal(r1.estado, 'ejecutada');
+      assert.equal(r1.movimiento.tipo_flujo, 'egreso');
+      assert.equal(r1.obligacion.saldo_pendiente, '19000.00');
+
+      const { eventos } = await req('/eventos?destinatario=compras&limite=500');
+      const propios = eventos.filter(e => e.datos.solicitud?.referencia_externa === 'SP-2026-0001');
+      assert.deepEqual(propios.map(e => e.tipo), ['pago.solicitado', 'pago.ejecutado']);
+      assert.equal(propios[1].datos.id_operacion, s1.id_operacion);
+      await req('/eventos?destinatario=otro', undefined, 400);
+      await invalidTransaction('UPDATE finanzas.factura_proveedor SET folio=9');
+      await invalidTransaction("UPDATE finanzas.evento_outbox SET payload='{}'");
     });
     await t.test('adaptador HTTP comprueba existencia, habilitación y contrato; fallo cerrado', async () => {
       const { ConfigService } = require('@nestjs/config');
