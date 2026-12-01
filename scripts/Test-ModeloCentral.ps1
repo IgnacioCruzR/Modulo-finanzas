@@ -48,7 +48,15 @@ try {
   Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local migracion08_qa
   foreach ($file in @('08_integracion_compras.sql','08_integracion_compras.down.sql','08_integracion_compras.sql')) { Invoke-TaskSql migracion08_qa "database/local/sql/$file" }
   Invoke-TaskSql erp_local 'database/local/sql/08_integracion_compras.sql'
-  Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e API_HOST=0.0.0.0 $taskApiImage
+  # 09 es aditiva sobre 08: misma comprobación de ida, reversa e ida sobre una copia.
+  Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local migracion09_qa
+  foreach ($file in @('09_integracion_ecommerce.sql','09_integracion_ecommerce.down.sql','09_integracion_ecommerce.sql')) { Invoke-TaskSql migracion09_qa "database/local/sql/$file" }
+  Invoke-TaskSql erp_local 'database/local/sql/09_integracion_ecommerce.sql'
+  # 10 solo reemplaza funciones: ida, reversa e ida sobre una copia con 09.
+  Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local migracion10_qa
+  foreach ($file in @('10_notificaciones_cobro.sql','10_notificaciones_cobro.down.sql','10_notificaciones_cobro.sql')) { Invoke-TaskSql migracion10_qa "database/local/sql/$file" }
+  Invoke-TaskSql erp_local 'database/local/sql/10_notificaciones_cobro.sql'
+  Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e ECOMMERCE_AUTORIZADOR_ID=1 -e API_HOST=0.0.0.0 $taskApiImage
   $taskReady=$false
   for ($attempt=0; $attempt -lt 30; $attempt++) {
     & docker exec $taskApi node -e "fetch('http://127.0.0.1:3000/api/finanzas/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" *> $null

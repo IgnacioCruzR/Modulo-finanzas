@@ -11,12 +11,16 @@ import { ENTIDADES_INTEGRACION } from './compras/compras.entities';
 import { IntegracionComprasController } from './compras/integracion-compras.controller';
 import { IntegracionComprasService } from './compras/integracion-compras.service';
 import { OutboxService } from './outbox/outbox.service';
+import { ENTIDADES_ECOMMERCE } from './ecommerce/ecommerce.entities';
+import { IntegracionEcommerceController } from './ecommerce/integracion-ecommerce.controller';
+import { IntegracionEcommerceService } from './ecommerce/integracion-ecommerce.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([...ENTIDADES_V2, ...ENTIDADES_INTEGRACION])],
-  controllers: [FinanzasV2Controller, FinanzasSaludController, IntegracionComprasController],
+  imports: [TypeOrmModule.forFeature([...ENTIDADES_V2, ...ENTIDADES_INTEGRACION, ...ENTIDADES_ECOMMERCE])],
+  controllers: [FinanzasV2Controller, FinanzasSaludController, IntegracionComprasController, IntegracionEcommerceController],
   providers: [
     FinanzasV2Service, MockAdminGuard, IdFinanzasPipe, IntegracionExternaService, IntegracionComprasService, OutboxService,
+    IntegracionEcommerceService,
     { provide: ADAPTADORES_REFERENCIAS, inject: [ConfigService], useFactory: crearAdaptadoresReferencias },
   ],
 })

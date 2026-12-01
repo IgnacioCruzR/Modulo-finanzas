@@ -20,12 +20,18 @@ Prefijo: `/api/finanzas`. BIGINT y NUMERIC se devuelven como cadenas.
 | POST | /integracion/compras/solicitudes-pago | Solicitar el pago de una factura (idempotente) |
 | GET | /integracion/compras/solicitudes-pago/:referencia_externa | Estado y resultado de la solicitud |
 | GET | /facturas-proveedor | Facturas recibidas; filtros orden_compra y proveedor |
+| POST | /integracion/ecommerce/cobros | Recibir un cobro confirmado por E-Commerce (idempotente por id_pago); tarjeta se autoriza al recibirla, transferencia queda pendiente |
+| GET | /integracion/ecommerce/cobros/:id_pago | Estado y resultado del cobro |
+| GET | /cobros-ecommerce | Bandeja de cobros; filtros estado (pendiente/autorizada/rechazada), metodo_pago, venta y pedido |
 | GET | /eventos | Notificaciones del Outbox (pull) por destinatario y cursor |
 | GET | /eventos/resumen | Conteo del Outbox por destinatario y estado |
 | POST | /eventos/:id_evento/reintentar | Reencolar un evento fallido |
 
 Las rutas de integración requieren la migración 08. Contrato completo, validaciones y
 formato de notificación: [CONTRATO_INTEGRACION_COMPRAS.md](../../../docs/CONTRATO_INTEGRACION_COMPRAS.md).
+Las rutas de E-Commerce requieren además las migraciones 09 y 10 y `ECOMMERCE_AUTORIZADOR_ID`
+(usuario de sistema que autoriza los cobros con tarjeta). Sus errores llevan un `codigo` estable
+(el resto de la API conserva su formato): [CONTRATO_INTEGRACION_ECOMMERCE.md](../../../docs/CONTRATO_INTEGRACION_ECOMMERCE.md).
 
 Se retiran /pagos y /pagos/:id/ejecutar. No existe ejecución separada.
 Los consumidores deben actualizar rutas, id_operacion, fecha_ejecucion y estados.

@@ -18,15 +18,20 @@ async function invalidTransaction(sql) {
 test('Modelo central: migración, API e integridad PostgreSQL', async t => {
   await db.connect();
   try {
-    await t.test('preserva historial y saldo; seis tablas centrales + tres de 08 y ocho FK internas', async () => {
-      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE'")).n, 9);
-      assert.equal((await scalar("SELECT count(*)::int n FROM pg_constraint WHERE connamespace='finanzas'::regnamespace AND contype='f'")).n, 8);
+    await t.test('preserva historial y saldo; seis tablas centrales + tres de 08 + una de 09 y nueve FK internas', async () => {
+      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE'")).n, 10);
+      assert.equal((await scalar("SELECT count(*)::int n FROM pg_constraint WHERE connamespace='finanzas'::regnamespace AND contype='f'")).n, 9);
       assert.equal((await scalar('SELECT saldo_actual FROM finanzas.v_saldo_caja')).saldo_actual, '10030000.00');
       assert.equal((await scalar('SELECT count(*)::int n FROM finanzas.operacion_financiera')).n, 4);
-      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.columns WHERE table_schema='finanzas' AND column_name IN ('id_cliente','id_proveedor','cantidad_cuotas')")).n, 0);
+      // 06 quitó terceros y cuotas de las seis tablas centrales. Las tablas de integración (08, 09)
+      // guardan id_proveedor e id_cliente como referencias lógicas acordadas en sus contratos.
+      assert.equal((await scalar(`SELECT count(*)::int n FROM information_schema.columns WHERE table_schema='finanzas'
+        AND table_name IN ('cuenta_cobrar','cuenta_pagar','operacion_financiera','autorizacion_financiera','movimiento_financiero','cuenta_financiera')
+        AND column_name IN ('id_cliente','id_proveedor','cantidad_cuotas')`)).n, 0);
       const salud = await req('/salud');
       assert.equal(salud.modo, 'transaccional');
       assert.equal(salud.integracion_compras, 'activa');
+      assert.equal(salud.integracion_ecommerce, 'activa');
       assert.equal(salud.autenticacion, 'mock-local');
       await req('/pagos', undefined, 404);
       await req('/operaciones/1/ejecutar', {}, 404);
@@ -153,6 +158,132 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       await req('/eventos?destinatario=otro', undefined, 400);
       await invalidTransaction('UPDATE finanzas.factura_proveedor SET folio=9');
       await invalidTransaction("UPDATE finanzas.evento_outbox SET payload='{}'");
+    });
+    await t.test('E-Commerce: cobros con tarjeta y transferencia, idempotencia, reglas y Outbox', async () => {
+      const { randomUUID } = require('node:crypto');
+      const ruta = '/integracion/ecommerce/cobros';
+      const evento = datos => ({ id_evento: randomUUID(), tipo: 'cobro.confirmado', version: 1, fecha: '2026-12-01T10:00:05-03:00',
+        fuente: 'ecommerce', datos: { id_cliente: 55, estado_pago: 'pagada', fecha_confirmacion: '2026-12-01T09:58:00-03:00', ...datos } });
+      const movimientos = async id => (await scalar('SELECT count(*)::int n FROM finanzas.movimiento_financiero WHERE id_operacion=$1', [id])).n;
+      // Error estructurado del contrato (§4): estado HTTP y código estable.
+      const falla = async (path, body, status, codigo) => {
+        const r = await req(path, body, status);
+        assert.equal(r.codigo, codigo, JSON.stringify(r));
+        assert.equal(r.statusCode, status);
+        assert.ok(r.error && r.message, JSON.stringify(r));
+      };
+
+      // Tarjeta: se autoriza y ejecuta al recibirla, con movimiento de ingreso.
+      const saldo0 = Number((await req('/caja/saldo')).saldo_actual);
+      const tarjeta = evento({ id_venta: 7010, id_pedido: 97010, id_pago: 'PAY-T-7010', monto_total: 45990, metodo_pago: 'tarjeta', referencia_transaccion: 'TRX-T1' });
+      const r1 = await req(ruta, tarjeta, 201);
+      assert.equal(r1.estado, 'ejecutada');
+      assert.equal(r1.origen, 'cobro');
+      assert.equal(r1.movimiento.tipo_flujo, 'ingreso');
+      assert.equal(r1.obligacion.estado, 'pagada');
+      assert.equal(r1.referencias.id_venta, '7010');
+      assert.equal(r1.autorizacion.id_autorizador, '1');
+      assert.equal(r1.cobro.estado_autorizacion, 'autorizada');
+      assert.equal(r1.cobro.ingreso_registrado, true);
+      assert.equal(r1.cobro.id_mov_fin, r1.movimiento.id_mov_fin);
+      assert.equal(r1.cobro.id_pago, 'PAY-T-7010');
+      assert.equal(r1.cobro.id_pedido, '97010');
+      assert.equal(r1.cobro.id_evento_origen, tarjeta.id_evento);
+      assert.equal(r1.cobro.motivo_rechazo, null);
+      assert.equal(Number((await req('/caja/saldo')).saldo_actual), saldo0 + 45990);
+
+      // Reenvío del mismo id_pago (aunque cambie id_evento): 200, sin segundo movimiento.
+      assert.equal((await req(ruta, { ...tarjeta, id_evento: randomUUID() }, 200)).id_operacion, r1.id_operacion);
+      assert.equal(await movimientos(r1.id_operacion), 1);
+      assert.equal(Number((await req('/caja/saldo')).saldo_actual), saldo0 + 45990);
+      assert.deepEqual(await req(ruta + '/PAY-T-7010'), r1);                              // POST y GET: mismo formato
+      await falla(ruta, evento({ ...tarjeta.datos, monto_total: 1 }), 409, 'ID_PAGO_REUTILIZADO');
+      await falla(ruta, evento({ ...tarjeta.datos, id_pago: 'PAY-T-7010-B' }), 409, 'VENTA_YA_COBRADA');
+
+      // Transferencia: queda pendiente hasta la decisión del analista.
+      const transferencia = evento({ id_venta: 7011, id_pedido: 97011, id_pago: 'PAY-X-7011', monto_total: 30000, metodo_pago: 'transferencia', referencia_transaccion: 'TRX-X1' });
+      const r2 = await req(ruta, transferencia, 201);
+      assert.equal(r2.estado, 'pendiente');
+      assert.equal(r2.autorizacion, null);
+      assert.equal(r2.movimiento, null);
+      assert.equal(r2.cobro.estado_autorizacion, 'pendiente');
+      assert.equal(r2.cobro.ingreso_registrado, false);
+      assert.equal(r2.cobro.id_mov_fin, null);
+      await falla(ruta, evento({ ...transferencia.datos, id_pago: 'PAY-X-7011-DUP' }), 409, 'VENTA_YA_COBRADA'); // cobro vigente
+
+      const bandeja = await req('/cobros-ecommerce?estado=pendiente&metodo_pago=transferencia');
+      assert.ok(bandeja.some(c => c.cobro.id_pago === 'PAY-X-7011'));
+      assert.ok(!bandeja.some(c => c.cobro.id_pago === 'PAY-T-7010'));
+      assert.deepEqual((await req('/cobros-ecommerce?pedido=97010')).map(c => c.cobro.id_pago), ['PAY-T-7010']);
+      await falla('/cobros-ecommerce?estado=ejecutada', undefined, 400, 'FORMATO_INVALIDO');
+
+      // Rechazo: sin movimiento, con motivo; el id_pago anterior siempre devuelve el rechazo.
+      await req('/operaciones/' + r2.id_operacion + '/decision', { decision: 'rechazada', observacion: 'Transferencia no encontrada en cartola' });
+      const rechazado = await req(ruta + '/PAY-X-7011');
+      assert.equal(rechazado.cobro.estado_autorizacion, 'rechazada');
+      assert.equal(rechazado.cobro.motivo_rechazo, 'Transferencia no encontrada en cartola');
+      assert.equal(rechazado.cobro.ingreso_registrado, false);
+      assert.equal((await req(ruta, transferencia, 200)).cobro.estado_autorizacion, 'rechazada');
+
+      // Un pedido no puede asociarse a otra venta (disparador de 09/10, código en el HINT); no deja cuenta creada.
+      await falla(ruta, evento({ id_venta: 7012, id_pedido: 97011, id_pago: 'PAY-X-7012-P', monto_total: 30000, metodo_pago: 'transferencia', referencia_transaccion: 'TRX-P' }), 409, 'PEDIDO_CON_OTRA_VENTA');
+      assert.equal((await scalar('SELECT count(*)::int n FROM finanzas.cuenta_cobrar WHERE id_venta=7012')).n, 0);
+
+      // Nuevo cobro tras el rechazo, con otro id_pago; el analista lo aprueba.
+      const r3 = await req(ruta, evento({ ...transferencia.datos, id_pago: 'PAY-X-7011-B', referencia_transaccion: 'TRX-X2' }), 201);
+      assert.equal((await req('/operaciones/' + r3.id_operacion + '/decision', { decision: 'aprobada' })).estado, 'ejecutada');
+      const aprobado = await req(ruta + '/PAY-X-7011-B');
+      assert.equal(aprobado.cobro.estado_autorizacion, 'autorizada');
+      assert.equal(aprobado.cobro.ingreso_registrado, true);
+      assert.equal(aprobado.obligacion.estado, 'pagada');
+      assert.equal(aprobado.movimiento.tipo_flujo, 'ingreso');
+
+      // Sin pagos parciales: si la cuenta existe, el cobro debe ser por su total.
+      await req('/cuentas-cobrar', { id_venta: 7012, monto_total: 50000 }, 201);
+      const parcial = evento({ id_venta: 7012, id_pedido: 97012, id_pago: 'PAY-X-7012', monto_total: 40000, metodo_pago: 'transferencia', referencia_transaccion: 'TRX-Z' });
+      await falla(ruta, parcial, 409, 'COBRO_PARCIAL');
+      // Una cuenta anulada no recibe cobros.
+      await db.query("UPDATE finanzas.cuenta_cobrar SET estado='anulada' WHERE id_venta=7012");
+      await falla(ruta, evento({ ...parcial.datos, id_pago: 'PAY-X-7012-A', monto_total: 50000 }), 409, 'VENTA_ANULADA');
+
+      // Validaciones de entrada y consultas.
+      await falla(ruta, evento({ ...transferencia.datos, id_venta: 999999, id_pago: 'PAY-404' }), 400, 'VENTA_INEXISTENTE');
+      await falla(ruta, evento({ ...transferencia.datos, id_pago: 'PAY-E', estado_pago: 'pendiente' }), 400, 'ESTADO_PAGO_NO_CONFIRMADO');
+      await falla(ruta, evento({ ...transferencia.datos, id_pago: 'PAY-R', estado_pago: 'revision' }), 400, 'ESTADO_PAGO_NO_CONFIRMADO');
+      await falla(ruta, evento({ ...transferencia.datos, id_pago: 'PAY-R2', estado_pago: 'revision', monto_total: 1.5 }), 400, 'FORMATO_INVALIDO');
+      await falla(ruta, evento({ ...transferencia.datos, id_pago: 'PAY-M', metodo_pago: 'efectivo' }), 400, 'FORMATO_INVALIDO');
+      await falla(ruta, evento({ ...transferencia.datos, id_pago: 'PAY-F', fecha_confirmacion: '2999-01-01T00:00:00Z' }), 400, 'FORMATO_INVALIDO');
+      await falla(ruta, { ...evento({ ...transferencia.datos, id_pago: 'PAY-X' }), extra: 1 }, 400, 'FORMATO_INVALIDO');
+      await falla(ruta + '/NO-EXISTE', undefined, 404, 'COBRO_NO_ENCONTRADO');
+      await falla(ruta + '/con%20espacio', undefined, 400, 'FORMATO_INVALIDO');
+      // El resto de la API conserva su formato de error, sin `codigo`.
+      assert.equal((await req('/cuentas-cobrar/999999', undefined, 404)).codigo, undefined);
+
+      // Outbox: cada notificación a Ventas trae el bloque `cobro` con el estado de ESE evento (10).
+      const { eventos } = await req('/eventos?destinatario=ventas&limite=500');
+      const de = ref => eventos.filter(e => e.datos.solicitud?.referencia_externa === ref);
+      const [solicitadoT, ejecutadoT] = de('PAY-T-7010');
+      assert.deepEqual(de('PAY-T-7010').map(e => e.tipo), ['pago.solicitado', 'pago.ejecutado']);
+      assert.equal(solicitadoT.datos.cobro.estado_autorizacion, 'pendiente');
+      assert.equal(solicitadoT.datos.cobro.ingreso_registrado, false);
+      assert.equal(solicitadoT.datos.cobro.id_mov_fin, null);
+      assert.equal(ejecutadoT.datos.cobro.estado_autorizacion, 'autorizada');
+      assert.equal(ejecutadoT.datos.cobro.ingreso_registrado, true);
+      assert.equal(ejecutadoT.datos.cobro.id_mov_fin, r1.movimiento.id_mov_fin);
+      assert.deepEqual(ejecutadoT.datos, r1);                                             // notificación = respuesta de la API
+      const rechazoX = de('PAY-X-7011');
+      assert.deepEqual(rechazoX.map(e => e.tipo), ['pago.solicitado', 'pago.rechazado']);
+      assert.equal(rechazoX[1].datos.cobro.estado_autorizacion, 'rechazada');
+      assert.equal(rechazoX[1].datos.cobro.motivo_rechazo, 'Transferencia no encontrada en cartola');
+      assert.deepEqual(de('PAY-X-7011-B').map(e => e.tipo), ['pago.solicitado', 'pago.ejecutado']);
+      // Un cobro creado directamente en Finanzas (venta 7001) notifica con cobro = null.
+      const manual = eventos.filter(e => e.datos.solicitud === null && e.datos.referencias.id_venta === '7001');
+      assert.ok(manual.length > 0 && manual.every(e => e.datos.cobro === null));
+      // Compras no recibe la clave `cobro`.
+      const compras = (await req('/eventos?destinatario=compras&limite=500')).eventos;
+      assert.ok(compras.length > 0 && compras.every(e => !('cobro' in e.datos)));
+      await invalidTransaction('UPDATE finanzas.cobro_ecommerce SET id_cliente=1');
+      await invalidTransaction('DELETE FROM finanzas.cobro_ecommerce');
     });
     await t.test('adaptador HTTP comprueba existencia, habilitación y contrato; fallo cerrado', async () => {
       const { ConfigService } = require('@nestjs/config');

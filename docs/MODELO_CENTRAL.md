@@ -14,6 +14,8 @@ Actualizado: 27 de octubre de 2026.
 La migración incremental 08 agrega `factura_proveedor`, `solicitud_pago` y
 `evento_outbox` (3 FK internas más), descritas en
 [CONTRATO_INTEGRACION_COMPRAS.md](CONTRATO_INTEGRACION_COMPRAS.md#6-migración-incremental-08).
+La migración 09 agrega `cobro_ecommerce` (1 FK interna más), descrita en
+[CONTRATO_INTEGRACION_ECOMMERCE.md](CONTRATO_INTEGRACION_ECOMMERCE.md#7-migración-incremental-09).
 Las seis tablas centrales y sus reglas no cambian.
 
 Las PK son BIGINT IDENTITY; importes NUMERIC(15,2); fechas de cuentas DATE y
@@ -57,7 +59,8 @@ Para volver atrás se restaura el dump en otra base y se verifica antes de susti
 la base de trabajo; no hay una migración inversa que reconstruya cuotas perdidas.
 
 01, 02 y 04 permanecen como historial de instalación. Una base nueva aplica
-01 → 02 → 04 → 06 → 08 y termina con seis tablas centrales y tres de integración. No reaplicar scripts anteriores a 06
+01 → 02 → 04 → 06 → 08 → 09 → 10 y termina con seis tablas centrales y cuatro de integración
+(10 solo reemplaza funciones). No reaplicar scripts anteriores a 06
 sobre una base migrada. No repetir 06: los renombres identifican su aplicación.
 
 ## Validación de referencias externas

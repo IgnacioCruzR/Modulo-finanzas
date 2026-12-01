@@ -36,6 +36,9 @@ Todas las rutas de esta tabla son relativas al prefijo `/api/finanzas`.
 | POST | /integracion/compras/solicitudes-pago | Solicitar pago de factura |
 | GET | /integracion/compras/solicitudes-pago/:referencia | Consultar solicitud de pago |
 | GET | /facturas-proveedor | Listar facturas de proveedores |
+| POST | /integracion/ecommerce/cobros | Recibir cobro confirmado por E-commerce |
+| GET | /integracion/ecommerce/cobros/:idPago | Consultar cobro recibido |
+| GET | /cobros-ecommerce | Listar cobros de E-commerce |
 | GET | /eventos | Consultar notificaciones |
 | GET | /eventos/resumen | Monitorear Outbox |
 | POST | /eventos/:idEvento/reintentar | Reintentar evento fallido |
@@ -63,7 +66,7 @@ La URL definitiva deberá comunicarse cuando exista un entorno de despliegue com
 | Módulo | Responsabilidad financiera | Estado en código |
 |---|---|---|
 | Compras | Facturas de proveedores y solicitudes de pago | Contrato específico implementado |
-| E-commerce y Ventas | Cuentas por cobrar e ingresos por ventas | Endpoints generales |
+| E-commerce y Ventas | Cuentas por cobrar e ingresos por ventas | Contrato específico implementado |
 | Postventa | Solicitudes de reembolso | Endpoints generales |
 | Recursos Humanos | Identidad de usuarios y coordinación de nóminas | Integración pendiente |
 | Inventario | Sin contrato financiero específico | No identificado |
@@ -184,56 +187,81 @@ Para el detalle completo de validaciones y respuestas, consultar [Contrato de in
 
 ## 6. Integración con E-commerce y Ventas — Grupo 3
 
-Permite registrar obligaciones correspondientes a ventas y gestionar sus cobros mediante los endpoints generales.
+E-commerce notifica cada pago confirmado (pago listo para ser registrado). Finanzas registra el ingreso en la cuenta por cobrar de la venta y lo autoriza: con tarjeta, de inmediato; con transferencia, tras la validación de un analista, Finanzas devuelve una respuesta (autorizado, rechazado, pendiente).
 
-### 6.1. Registrar cuenta por cobrar
+### 6.1. Registrar cobro confirmado
 
-`POST /api/finanzas/cuentas-cobrar`
+`POST /api/finanzas/integracion/ecommerce/cobros`
 
 | Campo | Tipo | Obligatorio |
 |---|---|---|
-| id_venta | Integer | Sí |
-| monto_total | Number | Sí |
-| fecha_emision | Date | No |
-| fecha_vencimiento | Date | No |
+| id_evento | UUID | Sí |
+| tipo | String (cobro.confirmado) | Sí |
+| version | Integer (1) | Sí |
+| fecha | ISO 8601 | Sí |
+| fuente | String (ecommerce) | Sí |
+| datos.id_venta | Integer | Sí |
+| datos.id_pedido | Integer | Sí |
+| datos.id_cliente | Integer | Sí |
+| datos.id_pago | String (máx. 64) | Sí |
+| datos.monto_total | Integer | Sí |
+| datos.metodo_pago | String (tarjeta o transferencia) | Sí |
+| datos.estado_pago | String (pagada) | Sí |
+| datos.fecha_confirmacion | ISO 8601 | Sí |
+| datos.referencia_transaccion | String (máx. 100) | Sí |
 
 ```json
 {
-  "id_venta": 1001,
-  "monto_total": 59990,
-  "fecha_emision": "2026-12-01",
-  "fecha_vencimiento": "2026-12-01"
+  "id_evento": "6f1d2c9a-3b7e-4c11-9a0e-5d2f8b7c4e21",
+  "tipo": "cobro.confirmado",
+  "version": 1,
+  "fecha": "2026-12-01T10:00:05-03:00",
+  "fuente": "ecommerce",
+  "datos": {
+    "id_venta": 3001,
+    "id_pedido": 9001,
+    "id_cliente": 55,
+    "id_pago": "PAY-2026-0001",
+    "monto_total": 45990,
+    "metodo_pago": "tarjeta",
+    "estado_pago": "pagada",
+    "fecha_confirmacion": "2026-12-01T09:58:00-03:00",
+    "referencia_transaccion": "pi_3QxAbC123"
+  }
 }
 ```
 
-Finanzas valida la referencia externa mediante su adaptador y genera una cuenta por cobrar.
+id_pago es la clave de idempotencia: la primera recepción responde 201, un reenvío equivalente responde 200 y una reutilización incompatible responde 409. Solo se aceptan cobros completos: monto_total debe ser igual al total de la venta. La tarjeta se autoriza al recibirla (usuario de sistema `ECOMMERCE_AUTORIZADOR_ID`). La transferencia queda pendiente hasta `POST /operaciones/:id/decision`.
 
-### 6.2. Solicitar registro de cobro
+La respuesta incluye la operación y un bloque `cobro` con id_operacion, estado_autorizacion, ingreso_registrado, fecha_registro, id_mov_fin y motivo_rechazo.
 
-`POST /api/finanzas/operaciones`
-
-```json
-{
-  "id_cxc": 15,
-  "monto": 59990,
-  "metodo_pago": "tarjeta",
-  "descripcion": "Cobro asociado a venta 1001"
-}
-```
-
-El id_cxc corresponde a la cuenta por cobrar generada por Finanzas, no a la venta. La operación requiere autorización antes de generar el ingreso.
-
-### 6.3. Consultar estado financiero
+### 6.2. Consultas
 
 | Método | Ruta relativa a /api/finanzas |
 |---|---|
-| GET | /cuentas-cobrar?venta=1001 |
-| GET | /cuentas-cobrar/:id |
-| GET | /operaciones?origen=cobro |
-| GET | /operaciones/:id |
+| GET | /integracion/ecommerce/cobros/:idPago |
+| GET | /cobros-ecommerce?estado=pendiente&metodo_pago=transferencia |
+| GET | /cobros-ecommerce?venta=3001 |
 | GET | /eventos?destinatario=ventas |
 
-El código utiliza id_venta, no id_pedido. Se debe acordar la correspondencia entre ambos con E-commerce. Una autorización administrativa no equivale a confirmación de una pasarela de pago externa.
+Los eventos a ventas incluyen el mismo bloque `cobro`. Los endpoints generales (`/cuentas-cobrar` y `/operaciones` con id_cxc) quedan para registros manuales de Finanzas.
+
+### 6.3. Flujo de integración
+
+```mermaid
+flowchart TD
+    A[E-commerce confirma pago] --> B[Finanzas registra cobro y CxC]
+    B --> C{Método de pago}
+    C -->|Tarjeta| D[Autorizar y registrar ingreso]
+    C -->|Transferencia| E[Operación pendiente]
+    E --> F{Analista valida}
+    F -->|Sí| D
+    F -->|No| G[Rechazar con motivo]
+    D --> H[Notificar a Ventas]
+    G --> H
+```
+
+Pendiente con E-commerce: correspondencia entre id_venta e id_pedido y endpoint de validación de la venta. Para el detalle completo, consultar [Contrato de integración E-commerce](CONTRATO_INTEGRACION_ECOMMERCE.md).
 
 ## 7. Integración con Postventa — Grupo 8
 
@@ -381,13 +409,16 @@ El receptor deberá deduplicar mediante id_evento, debido a la entrega al menos 
 
 | Código | Significado |
 |---|---|
-| 200 OK | Consulta, decisión o reenvío idempotente exitoso en Compras |
+| 200 OK | Consulta, decisión o reenvío idempotente exitoso en Compras y E-commerce |
 | 201 Created | Registro creado correctamente |
 | 400 Bad Request | Parámetros inválidos o reglas de validación incumplidas |
 | 403 Forbidden | Acceso no habilitado por el guard actual |
 | 404 Not Found | Recurso financiero inexistente |
 | 409 Conflict | Conflicto de estado, duplicidad o saldo insuficiente |
+| 500 Internal Server Error | Error inesperado de Finanzas |
 | 503 Service Unavailable | Dependencia externa no disponible |
+
+En las rutas de E-commerce, los errores incluyen además un `codigo` estable (por ejemplo, `COBRO_PARCIAL` o `VENTA_YA_COBRADA`).
 
 ## 11. Seguridad y autenticación
 
@@ -407,5 +438,8 @@ También debe cumplirse la condición de entorno local establecida en el código
 - [Controlador de Compras](../back/Finanzas/v2/compras/integracion-compras.controller.ts)
 - [Contrato de Compras](CONTRATO_INTEGRACION_COMPRAS.md)
 - [Contrato TypeScript](../back/Finanzas/v2/contratos/integracion-compras.contrato.ts)
+- [Controlador de E-commerce](../back/Finanzas/v2/ecommerce/integracion-ecommerce.controller.ts)
+- [Contrato de E-commerce](CONTRATO_INTEGRACION_ECOMMERCE.md)
+- [Contrato TypeScript de E-commerce](../back/Finanzas/v2/contratos/integracion-ecommerce.contrato.ts)
 - [Módulo principal](../back/app.module.ts)
 - [Guard de autenticación](../back/Finanzas/v2/mock-admin.guard.ts)
