@@ -166,6 +166,32 @@ test('Distribución de eventos ERP con NestJS y PostgreSQL efímero', async t =>
     assert.equal((await estado()).saldo_actual, (Number(inicial.saldo_actual) + 12000).toFixed(2));
   });
 
+  await t.test('una tarjeta sin autorizador de sistema válido deja caja, Inbox y Outbox intactos', async () => {
+    const { DataSource } = require('typeorm');
+    const { EventoInboxService } = require('../dist/Finanzas/v2/eventos/evento-inbox.service');
+    const { IntegracionEcommerceService } = require('../dist/Finanzas/v2/ecommerce/integracion-ecommerce.service');
+    const { IntegracionExternaService } = require('../dist/Finanzas/v2/integracion-externa.service');
+    const { crearAdaptadoresReferencias } = require('../dist/Finanzas/v2/integraciones/adaptadores');
+    const orm = new DataSource({ ...conexion, type: 'postgres', username: conexion.user, schema: 'finanzas' });
+    await orm.initialize();
+    try {
+      const valores = { APP_ENV: 'test', DB_NAME: conexion.database, DB_HOST: conexion.host, INTEGRATION_MODE: 'local-fixtures' };
+      const config = { get: clave => valores[clave] };
+      const externos = new IntegracionExternaService(config, crearAdaptadoresReferencias(config));
+      const ecommerce = new IntegracionEcommerceService(orm, externos, config, new EventoInboxService(orm));
+      const inicial = await estado();
+      const e = cobro(7008, 'tarjeta');
+      for (const id of [undefined, '999999']) {
+        valores.ECOMMERCE_AUTORIZADOR_ID = id;
+        await assert.rejects(() => ecommerce.recibirCobro(e, true), error =>
+          error.getStatus() === 503 && error.getResponse().codigo === 'INTEGRACION_NO_CONFIGURADA');
+        assert.deepEqual(await estado(), inicial);
+      }
+    } finally {
+      await orm.destroy();
+    }
+  });
+
   await t.test('identidad de servicio, referencias HTTP inhabilitadas e indisponibilidad cierran el flujo', async () => {
     const { ConfigService } = require('@nestjs/config');
     const { DataSource } = require('typeorm');

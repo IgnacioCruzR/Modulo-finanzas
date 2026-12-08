@@ -72,6 +72,9 @@ try {
   Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node --test /app/tests/central.integration.cjs
   Invoke-TaskDocker cp back/tests/eventos-distribucion.integration.cjs "${taskApi}:/app/tests/eventos-distribucion.integration.cjs"
   Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node --test /app/tests/eventos-distribucion.integration.cjs
+  Invoke-TaskDocker cp back/tests/eventos-migracion.integration.cjs "${taskApi}:/app/tests/eventos-migracion.integration.cjs"
+  Invoke-TaskDocker cp database/local/sql "${taskApi}:/tmp/us13-sql"
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e FINANZAS_TEST_SQL_DIR=/tmp/us13-sql $taskApi node --test /app/tests/eventos-migracion.integration.cjs
   Invoke-TaskDocker run --rm --network $taskNetwork -e "FINANZAS_TEST_API=http://${taskApi}:3000" $taskFrontImage sh -c 'node_modules/.bin/esbuild src/features/payments/cash.api.ts --bundle --platform=node --format=cjs --outfile=/tmp/cash-client.cjs && node --test tests/cash-date.cjs tests/central-flow.cjs'
   Invoke-TaskSql erp_local 'database/local/sql/07_seeders.sql'
   $taskBefore = & docker exec $taskPg psql -U erp_user -d erp_local -Atc "SELECT (SELECT count(*) FROM finanzas.operacion_financiera)||':'||saldo_actual FROM finanzas.v_saldo_caja"

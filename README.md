@@ -12,6 +12,8 @@ La migración incremental 08 agrega tres tablas de integración: `factura_provee
 - [Modelo y migración](docs/MODELO_CENTRAL.md)
 - [API y contratos](back/Finanzas/v2/README.md)
 - [Estándar y catálogo de eventos ERP](docs/CONTRATO_EVENTOS_ERP.md)
+- [Guía de integración de eventos ERP](docs/GUIA_INTEGRACION_EVENTOS_ERP.md)
+- [Auditoría y evidencia de US13](docs/AUDITORIA_US13.md)
 - [Contrato de integración con Compras](docs/CONTRATO_INTEGRACION_COMPRAS.md): facturas
   validadas, solicitudes y resultados de pago, notificaciones (Outbox) y migración 08.
 - [Arranque local](database/local/USO_LOCAL.md)
