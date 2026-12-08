@@ -2,8 +2,8 @@
  * Contrato de integración Compras ⇄ Finanzas, versión 1.
  *
  * Fuente de verdad en código de los payloads descritos en
- * docs/CONTRATO_INTEGRACION_COMPRAS.md. Solo tipos: sin dependencias de NestJS,
- * para que otros equipos puedan copiar el archivo tal cual.
+ * docs/CONTRATO_INTEGRACION_COMPRAS.md. Se puede compartir con el contrato
+ * común sin dependencias de NestJS.
  *
  * Convenciones:
  * - Entradas: IDs y montos como números JSON. Montos de factura en CLP enteros;
@@ -11,6 +11,8 @@
  * - Salidas: BIGINT y NUMERIC como cadenas ("119000.00"), igual que el resto de la API.
  * - Fechas: DATE como "YYYY-MM-DD"; instantes en ISO 8601 con zona horaria.
  */
+
+import type { EventoErp } from './evento-erp.contrato';
 
 export const VERSION_CONTRATO = 1 as const;
 
@@ -20,6 +22,8 @@ export const VERSION_CONTRATO = 1 as const;
 export const TIPOS_DTE = [33, 34] as const;               // 33 factura afecta, 34 factura exenta
 export const METODOS_PAGO = ['efectivo', 'transferencia', 'tarjeta', 'simulado'] as const;
 export const ESTADOS_PAGO = ['pendiente', 'rechazada', 'ejecutada'] as const;
+export const TIPO_EVENTO_FACTURA_VALIDADA = 'factura.validada' as const;
+export const TIPO_EVENTO_SOLICITUD_PAGO = 'pago.solicitado' as const;
 export const TIPOS_EVENTO = ['pago.solicitado', 'pago.rechazado', 'pago.ejecutado'] as const;
 export const DESTINATARIOS = ['compras', 'ventas', 'postventa'] as const;
 
@@ -106,6 +110,15 @@ export interface SolicitudPagoEntrada {
   id_solicitante?: number;
 }
 
+/** Propuestas de evento. Los endpoints v1 siguen recibiendo los cuerpos planos. */
+export type EventoFacturaValidada = EventoErp<
+  'compras', typeof TIPO_EVENTO_FACTURA_VALIDADA, typeof VERSION_CONTRATO, FacturaValidadaEntrada
+>;
+
+export type EventoSolicitudPago = EventoErp<
+  'compras', typeof TIPO_EVENTO_SOLICITUD_PAGO, typeof VERSION_CONTRATO, SolicitudPagoEntrada
+>;
+
 /** Respuesta de la solicitud y campo `datos` de cada notificación: mismo formato. */
 export interface ResultadoPago {
   id_operacion: string;
@@ -150,19 +163,12 @@ export interface ResultadoPago {
 // 3. Notificación (Outbox)
 //    Push: POST {OUTBOX_<DESTINATARIO>_URL}   ·   Pull: GET /api/finanzas/eventos
 // ---------------------------------------------------------------------------
-export interface NotificacionPago {
-  /** UUID. El consumidor debe deduplicar por este valor (entrega al menos una vez). */
-  id_evento: string;
-  tipo: TipoEvento;
-  version: typeof VERSION_CONTRATO;
+/** Entrega al menos una vez. El consumidor deduplica por `id_evento`. */
+export interface NotificacionPago extends EventoErp<'finanzas', TipoEvento, typeof VERSION_CONTRATO, ResultadoPago> {
   /** Orden de creación en Finanzas (cadena BIGINT). Sirve como cursor de lectura. */
   secuencia: string;
-  /** Instante de creación del evento. */
-  fecha: string;
-  fuente: 'finanzas';
   destinatario: Destinatario;
   agregado: { tipo: 'operacion_financiera'; id: string };
-  datos: ResultadoPago;
 }
 
 /** Cabeceras HTTP del envío push. */

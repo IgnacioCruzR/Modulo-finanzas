@@ -65,7 +65,7 @@ export type EstadoObligacion = 'pendiente' | 'parcial' | 'pagada' | 'anulada';
 export interface CobroConfirmadoDatos {
   /**
    * Venta en E-Commerce. Si no tiene cuenta por cobrar, Finanzas la crea por monto_total.
-   * Punto abierto: si E-Commerce no genera ventas, se usará id_venta = id_pedido (una venta por pedido).
+   * La definición de este identificador y su relación con id_pedido están pendientes de acuerdo.
    */
   id_venta: number;
   /** Pedido que originó la venta. Un pedido corresponde siempre a la misma venta. */

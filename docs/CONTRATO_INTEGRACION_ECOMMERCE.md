@@ -71,7 +71,7 @@ lo autoriza según el método de pago.
 ### Datos del cobro
 | Campo | Tipo | Oblig. | Validación |
 |---|---|---|---|
-| `id_venta` | entero > 0 | sí | Debe existir y estar habilitada en E-Commerce (adaptador `venta`, §6). Si E-Commerce no genera ventas, se acordará `id_venta = id_pedido` (punto abierto 1) |
+| `id_venta` | entero > 0 | sí | Debe existir y estar habilitada en E-Commerce (adaptador `venta`, §6). Su definición y relación con `id_pedido` están pendientes de acuerdo (§8) |
 | `id_pedido` | entero > 0 | sí | Pedido que originó la venta. Un pedido no puede asociarse a otra venta (`409`) |
 | `id_cliente` | entero > 0 | sí | Referencia lógica al cliente en E-Commerce |
 | `id_pago` | texto | sí | **ID interno del pago en E-Commerce**, no el ID de sesión de Stripe (que supera los 64 caracteres). 1–64 caracteres `[A-Za-z0-9._:-]`, empieza con alfanumérico. **Clave de idempotencia** |
@@ -330,9 +330,8 @@ tarjeta). Se reutilizan `INTEGRATION_VENTA_*`, `OUTBOX_VENTAS_URL` y `OUTBOX_SEC
 
 ## 8. Puntos abiertos con E-Commerce
 1. **¿Quién genera la venta?** El acuerdo dice "una venta por cada pedido pagado", pero hoy
-   E-Commerce no genera ventas al confirmar un pago. Si no lo implementa, se propone usar
-   **`id_venta = id_pedido`**: como la relación es uno a uno, funciona sin cambios en Finanzas.
-   Hay que confirmarlo junto con el endpoint de validación (§6) y qué estado permite cobrar.
+   E-Commerce no genera ventas al confirmar un pago. Se debe acordar quién emite `id_venta`,
+   cómo se vincula con `id_pedido`, qué estado permite cobrar y el endpoint de validación (§6).
 2. **Transferencias**: el acuerdo las incluye y Finanzas ya las soporta (quedan pendientes de
    validación), pero E-Commerce hoy solo cobra con tarjeta (Stripe). Confirmar si las
    implementarán y en qué momento envían el evento: cuando el cliente la informa, o cuando la

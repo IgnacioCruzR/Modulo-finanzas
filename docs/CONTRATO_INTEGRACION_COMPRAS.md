@@ -3,7 +3,9 @@ Actualizado: 28 de noviembre de 2026.
 
 Este documento es la propuesta de acuerdo con el equipo de Compras. La fuente de
 verdad en código es [`integracion-compras.contrato.ts`](../back/Finanzas/v2/contratos/integracion-compras.contrato.ts):
-solo contiene tipos y otros equipos pueden copiarlo tal cual.
+otros equipos pueden compartirlo junto con el [tipo de sobre común](../back/Finanzas/v2/contratos/evento-erp.contrato.ts).
+Los POST de Compras reciben los cuerpos planos de este documento. Los sobres propuestos para
+esos mismos cuerpos están en el [estándar de eventos ERP](CONTRATO_EVENTOS_ERP.md#compras-y-finanzas).
 
 | Tarea | Entregable |
 |---|---|
