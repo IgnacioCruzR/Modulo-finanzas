@@ -4,6 +4,10 @@ import { FinanzasV2Service } from './finanzas-v2.service';
 import { Public } from '../../auth/public.decorator';
 import { Role } from '../../auth/roles.enum';
 import { Roles } from '../../auth/roles.decorator';
+import { IntegracionComprasService } from './compras/integracion-compras.service';
+import { OutboxService } from './outbox/outbox.service';
+import { IntegracionEcommerceService } from './ecommerce/integracion-ecommerce.service';
+
 @Injectable()
 export class IdFinanzasPipe implements PipeTransform<string, string> {
   transform(value: string) {
@@ -12,10 +16,31 @@ export class IdFinanzasPipe implements PipeTransform<string, string> {
   }
 }
 @Controller('api/finanzas')
+export class FinanzasSaludController {
+  constructor(
+    private readonly service: FinanzasV2Service,
+    private readonly compras: IntegracionComprasService,
+    private readonly outbox: OutboxService,
+    private readonly ecommerce: IntegracionEcommerceService,
+  ) {}
+
+  @Public()
+  @Get('salud')
+  async salud() {
+    const salud = await this.service.health();
+    return {
+      ...salud,
+      autenticacion: 'jwt',
+      integracion_compras: (await this.compras.disponible()) ? 'activa' : 'migracion-08-pendiente',
+      integracion_ecommerce: await this.ecommerce.estado(),
+      outbox: this.outbox.modoPublicador,
+    };
+  }
+}
+
+@Controller('api/finanzas')
 export class FinanzasV2Controller {
   constructor(private readonly service: FinanzasV2Service) {}
-  @Public()
-  @Get('salud') salud() { return this.service.health(); }
   @Roles(Role.ADMIN)
   @Get('usuario') usuario(@Req() req: { user: { id: number; username: string; email: string; role: Role } }) { return req.user; }
   @Roles(Role.ADMIN, Role.CAJERO)

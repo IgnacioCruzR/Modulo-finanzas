@@ -7,8 +7,12 @@ el Compose principal, sin compose.local.yaml:
 docker compose up -d --build --wait
 ```
 
-El frontend sigue en localhost:8080, pero las consultas y operaciones usan la base
-compartida si2_22026, esquema finanzas. No versionar ni compartir el .env en Git.
+El frontend sigue en localhost:8080. Con Neon, `/api/finanzas/salud` comprueba la
+conexión a la base compartida `si2_22026`, esquema `finanzas`. El administrador y
+las referencias de prueba están restringidos al entorno local. Las rutas de
+negocio en Neon requieren la futura autenticación real del ERP. Configura
+`APP_ENV=production`, `MOCK_AUTH_ENABLED=false` e `INTEGRATION_MODE=http` en el
+`.env` de la base compartida. Mantén el archivo fuera de Git.
 La configuracion local previa de este equipo esta respaldada en un archivo
 .env.local-before-neon-*.bak, tambien excluido de Git. El volumen local se conserva.
 Para volver al PostgreSQL local, usar el complemento del apartado siguiente;
@@ -69,12 +73,18 @@ docker compose cp postgres:/tmp/antes-central.dump database/backups/antes-centra
 Get-Content -Raw database/local/sql/06_modelo_central.sql | docker compose exec -T postgres psql -U erp_user -d erp_local -v ON_ERROR_STOP=1
 ```
 Revisar el código de salida de psql: si falla no iniciar la API nueva.
+Después de 06, aplicar la migración incremental 08 (integración con Compras y Outbox):
+```powershell
+Get-Content -Raw database/local/sql/08_integracion_compras.sql | docker compose exec -T postgres psql -U erp_user -d erp_local -v ON_ERROR_STOP=1
+```
+08 se niega a ejecutarse dos veces. Para deshacerla en desarrollo, usar
+`08_integracion_compras.down.sql`, que se detiene si ya hay facturas o solicitudes.
 Reconstruir e iniciar los tres servicios cuando la migración haya confirmado.
 No repetir 06 sobre una base ya migrada. Detalles y bloqueos en
 [MODELO_CENTRAL.md](../../docs/MODELO_CENTRAL.md).
 
-Una instalación nueva aplica 01, 02, 04 y 06 automáticamente; termina con seis
-tablas. Los scripts anteriores son historial y no deben reaplicarse después.
+Una instalación nueva aplica 01, 02, 04, 06 y 08 automáticamente; termina con seis
+tablas centrales y tres de integración. Los scripts anteriores son historial y no deben reaplicarse después.
 
 ## Datos de desarrollo
 ```powershell

@@ -1,0 +1,178 @@
+import { ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { DataSource } from 'typeorm';
+import type { Destinatario, NotificacionPago } from '../contratos/integracion-compras.contrato';
+import { esEntornoLocal } from '../entorno-local';
+import { conErroresDb } from '../errores-db';
+import { FiltrosEventosDto } from '../compras/compras.dto';
+import { calcularEspera, clasificarRespuesta, construirNotificacion, FilaEvento, firmarCuerpo, urlWebhookValida } from './notificacion';
+
+interface FilaPendiente extends FilaEvento { intentos: number }
+export interface ResumenPublicacion { entregados: number; reintentos: number; fallidos: number }
+
+function entero(valor: unknown, defecto: number, min: number, max: number): number {
+  const n = valor === undefined || valor === '' ? defecto : Number(valor);
+  return Number.isInteger(n) && n >= min && n <= max ? n : defecto;
+}
+
+/**
+ * Outbox transaccional. Los eventos los escriben disparadores diferidos de 08 en la
+ * misma transacción que cambia la operación; este servicio solo los entrega:
+ *  - pull: GET /api/finanzas/eventos (el consumidor guarda su cursor `secuencia`);
+ *  - push: publicador periódico opcional hacia un webhook por destinatario.
+ * Entrega al menos una vez; el receptor deduplica por id_evento.
+ */
+@Injectable()
+export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly logger = new Logger('Outbox');
+  private temporizador?: NodeJS.Timeout;
+  private ejecutando = false;
+  readonly intervaloMs: number;
+  readonly lote: number;
+  readonly maxIntentos: number;
+  readonly timeoutMs: number;
+  readonly esperaBaseMs: number;
+  private readonly esperaMaxMs = 3_600_000;
+  private readonly secreto?: string;
+  private readonly destinos: Partial<Record<Destinatario, URL>> = {};
+
+  constructor(private readonly db: DataSource, private readonly config: ConfigService) {
+    this.intervaloMs = entero(config.get('OUTBOX_INTERVALO_MS'), 5000, 500, 600_000);
+    this.lote = entero(config.get('OUTBOX_LOTE'), 20, 1, 200);
+    this.maxIntentos = entero(config.get('OUTBOX_MAX_INTENTOS'), 10, 1, 100);
+    this.timeoutMs = entero(config.get('OUTBOX_TIMEOUT_MS'), 5000, 1, 30_000);
+    this.esperaBaseMs = entero(config.get('OUTBOX_ESPERA_BASE_MS'), 5000, 100, this.esperaMaxMs);
+    this.secreto = config.get<string>('OUTBOX_SECRETO') || undefined;
+    for (const destino of ['compras', 'ventas', 'postventa'] as const) {
+      const valor = config.get<string>(`OUTBOX_${destino.toUpperCase()}_URL`);
+      const url = urlWebhookValida(valor);
+      if (valor && !url) this.logger.error(`OUTBOX_${destino.toUpperCase()}_URL inválida: se ignora.`);
+      if (url) this.destinos[destino] = url;
+    }
+  }
+
+  /** Estado del publicador para /salud. */
+  get modoPublicador(): 'activo' | 'deshabilitado' | 'sin-destinos' | 'falta-secreto' {
+    if (this.config.get('OUTBOX_PUBLICADOR_ENABLED') !== 'true') return 'deshabilitado';
+    if (Object.keys(this.destinos).length === 0) return 'sin-destinos';
+    // Fuera del entorno local, el receptor debe poder verificar la firma.
+    if (!this.secreto && !esEntornoLocal(this.config)) return 'falta-secreto';
+    return 'activo';
+  }
+
+  onApplicationBootstrap() {
+    const modo = this.modoPublicador;
+    if (modo === 'deshabilitado') return;
+    if (modo !== 'activo') { this.logger.error(`Publicador Outbox no iniciado: ${modo}.`); return; }
+    this.logger.log(`Publicador Outbox activo cada ${this.intervaloMs} ms hacia: ${Object.keys(this.destinos).join(', ')}.`);
+    this.temporizador = setInterval(() => { void this.publicarPendientes().catch(() => this.logger.error('Ciclo de publicación fallido.')); }, this.intervaloMs);
+    this.temporizador.unref();
+  }
+
+  onModuleDestroy() { if (this.temporizador) clearInterval(this.temporizador); }
+
+  // ------------------------------------------------------------- pull
+  listar(f: FiltrosEventosDto): Promise<{ eventos: NotificacionPago[]; ultima_secuencia: string | null }> {
+    return conErroresDb(this.logger, async () => {
+      const filas: FilaEvento[] = await this.db.query(
+        `SELECT secuencia, id_evento, tipo_evento, version, agregado_tipo, agregado_id, destinatario, payload, fecha_creacion
+         FROM finanzas.evento_outbox WHERE destinatario = $1 AND secuencia > $2 ORDER BY secuencia LIMIT $3`,
+        [f.destinatario, f.desde_secuencia ?? 0, f.limite ?? 100]);
+      const eventos = filas.map(construirNotificacion);
+      return { eventos, ultima_secuencia: eventos.at(-1)?.secuencia ?? null };
+    });
+  }
+
+  resumen() {
+    return conErroresDb(this.logger, async () => ({
+      publicador: this.modoPublicador,
+      conteo: await this.db.query(
+        `SELECT destinatario, estado, count(*)::int AS cantidad, min(fecha_creacion) AS mas_antiguo
+         FROM finanzas.evento_outbox GROUP BY destinatario, estado ORDER BY destinatario, estado`),
+    }));
+  }
+
+  /** Devuelve un evento fallido a la cola, con contador en cero. */
+  reintentar(idEvento: string) {
+    return conErroresDb(this.logger, async () => {
+      const [fila] = await this.db.query(
+        `WITH r AS (UPDATE finanzas.evento_outbox SET estado = 'pendiente', intentos = 0, proximo_intento = NOW(), ultimo_error = NULL
+                    WHERE id_evento = $1 AND estado = 'fallido' RETURNING id_evento, estado)
+         SELECT * FROM r`, [idEvento]);
+      if (fila) return fila;
+      const [existe] = await this.db.query('SELECT estado FROM finanzas.evento_outbox WHERE id_evento = $1', [idEvento]);
+      if (!existe) throw new NotFoundException('Evento no encontrado.');
+      throw new ConflictException(`Solo se reintenta un evento fallido; este está ${existe.estado}.`);
+    });
+  }
+
+  // ------------------------------------------------------------- push
+  /** Un ciclo de entrega. Público para pruebas y para un disparo manual. */
+  async publicarPendientes(): Promise<ResumenPublicacion> {
+    const resumen: ResumenPublicacion = { entregados: 0, reintentos: 0, fallidos: 0 };
+    const destinatarios = Object.keys(this.destinos);
+    if (this.ejecutando || destinatarios.length === 0) return resumen;
+    this.ejecutando = true;
+    try {
+      // Reclama el lote con un plazo de arrendamiento: otra instancia no lo toma
+      // mientras se envía, y si esta cae, el evento vuelve a estar disponible.
+      const arriendo = Math.ceil((this.timeoutMs * 2) / 1000) + 5;
+      const filas: FilaPendiente[] = await this.db.query(
+        `WITH r AS (
+           UPDATE finanzas.evento_outbox SET proximo_intento = NOW() + make_interval(secs => $3)
+           WHERE secuencia IN (SELECT secuencia FROM finanzas.evento_outbox
+                               WHERE estado = 'pendiente' AND proximo_intento <= NOW() AND destinatario = ANY($1)
+                               ORDER BY secuencia LIMIT $2 FOR UPDATE SKIP LOCKED)
+           RETURNING *)
+         SELECT * FROM r ORDER BY secuencia`,
+        [destinatarios, this.lote, arriendo]);
+      for (const fila of filas) {
+        const r = await this.entregar(fila);
+        resumen[r === 'entregado' ? 'entregados' : r === 'fallido' ? 'fallidos' : 'reintentos']++;
+      }
+      return resumen;
+    } finally {
+      this.ejecutando = false;
+    }
+  }
+
+  private async entregar(fila: FilaPendiente): Promise<'entregado' | 'reintento' | 'fallido'> {
+    const url = this.destinos[fila.destinatario as Destinatario]!;
+    const notificacion = construirNotificacion(fila);
+    const cuerpo = JSON.stringify(notificacion);
+    const cabeceras: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': notificacion.id_evento,
+      'X-Finanzas-Evento': notificacion.tipo,
+    };
+    if (this.secreto) cabeceras['X-Finanzas-Firma'] = firmarCuerpo(cuerpo, this.secreto);
+
+    let clase: ReturnType<typeof clasificarRespuesta>;
+    let error: string;
+    try {
+      const r = await fetch(url, { method: 'POST', headers: cabeceras, body: cuerpo, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
+      void r.body?.cancel().catch(() => undefined);
+      clase = clasificarRespuesta(r.status);
+      error = `HTTP ${r.status}`;
+    } catch (e) {
+      clase = 'reintentar';
+      error = (e as Error)?.name === 'TimeoutError' ? 'Tiempo de espera agotado' : 'Destino no disponible';
+    }
+
+    if (clase === 'entregado') {
+      await this.db.query(
+        `UPDATE finanzas.evento_outbox SET estado = 'publicado', fecha_publicacion = NOW(), intentos = intentos + 1, ultimo_error = NULL
+         WHERE secuencia = $1 AND estado = 'pendiente'`, [fila.secuencia]);
+      return 'entregado';
+    }
+    const intentos = Number(fila.intentos) + 1;
+    const final = clase === 'definitivo' || intentos >= this.maxIntentos;
+    const espera = Math.ceil(calcularEspera(intentos, this.esperaBaseMs, this.esperaMaxMs) / 1000);
+    await this.db.query(
+      `UPDATE finanzas.evento_outbox SET intentos = $2, ultimo_error = $3, estado = $4, proximo_intento = NOW() + make_interval(secs => $5)
+       WHERE secuencia = $1 AND estado = 'pendiente'`,
+      [fila.secuencia, intentos, error, final ? 'fallido' : 'pendiente', espera]);
+    if (final) this.logger.warn(`Evento ${notificacion.id_evento} marcado fallido tras ${intentos} intento(s): ${error}.`);
+    return final ? 'fallido' : 'reintento';
+  }
+}
