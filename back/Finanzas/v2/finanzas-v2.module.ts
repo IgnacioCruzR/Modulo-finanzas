@@ -18,13 +18,17 @@ import { IntegracionEcommerceService } from './ecommerce/integracion-ecommerce.s
 import { EventosController } from './eventos/eventos.controller';
 import { ErroresRecepcionEventosFilter } from './eventos/eventos-http';
 import { EventosService } from './eventos/eventos.service';
+import { EventoInboxService } from './eventos/evento-inbox.service';
+import { EventosDistribuidorService } from './eventos/eventos-distribuidor.service';
+import { PROCESADOR_EVENTOS_ERP } from './eventos/eventos-receptor.port';
 
 @Module({
   imports: [TypeOrmModule.forFeature([...ENTIDADES_V2, ...ENTIDADES_INTEGRACION, ...ENTIDADES_ECOMMERCE])],
   controllers: [FinanzasV2Controller, FinanzasSaludController, IntegracionComprasController, IntegracionEcommerceController, EventosController],
   providers: [
     FinanzasV2Service, MockAdminGuard, IdFinanzasPipe, IntegracionExternaService, IntegracionComprasService, OutboxService,
-    IntegracionEcommerceService, EventosService,
+    IntegracionEcommerceService, EventosService, EventoInboxService, EventosDistribuidorService,
+    { provide: PROCESADOR_EVENTOS_ERP, useExisting: EventosDistribuidorService },
     { provide: ADAPTADORES_REFERENCIAS, inject: [ConfigService], useFactory: crearAdaptadoresReferencias },
     { provide: APP_FILTER, useClass: ErroresRecepcionEventosFilter },
   ],

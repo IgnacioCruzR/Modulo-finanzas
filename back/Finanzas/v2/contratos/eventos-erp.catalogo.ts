@@ -17,7 +17,7 @@ type EntradaCatalogo =
   | (IdentidadEvento<EventoCobroConfirmado> & { estado: 'implementado' })
   | (IdentidadEvento<EventoFacturaValidada | EventoSolicitudPago | EventoReembolsoSolicitado> & { estado: 'propuesto' });
 
-/** Catálogo de contratos desde Finanzas. Las entradas propuestas requieren acuerdo e implementación. */
+/** Catálogo de contratos desde Finanzas. El estado de propuesta indica que falta acuerdo externo. */
 export const CATALOGO_EVENTOS_ERP = {
   entrada: [
     { fuente: 'ecommerce', tipo: TIPO_EVENTO_COBRO, version: VERSION_CONTRATO_ECOMMERCE, estado: 'implementado' },

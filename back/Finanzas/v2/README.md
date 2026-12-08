@@ -23,7 +23,7 @@ Prefijo: `/api/finanzas`. BIGINT y NUMERIC se devuelven como cadenas.
 | POST | /integracion/ecommerce/cobros | Recibir un cobro confirmado por E-Commerce (idempotente por id_pago); tarjeta se autoriza al recibirla, transferencia queda pendiente |
 | GET | /integracion/ecommerce/cobros/:id_pago | Estado y resultado del cobro |
 | GET | /cobros-ecommerce | Bandeja de cobros; filtros estado (pendiente/autorizada/rechazada), metodo_pago, venta y pedido |
-| POST | /integracion/eventos | Validar un sobre ERP en entorno local de pruebas |
+| POST | /integracion/eventos | Validar y distribuir eventos ERP en entorno local de pruebas |
 | GET | /eventos | Notificaciones del Outbox (pull) por destinatario y cursor |
 | GET | /eventos/resumen | Conteo del Outbox por destinatario y estado |
 | POST | /eventos/:id_evento/reintentar | Reencolar un evento fallido |
@@ -39,11 +39,26 @@ Los consumidores deben actualizar rutas, id_operacion, fecha_ejecucion y estados
 
 ## Receptor común de eventos ERP
 
-`POST /api/finanzas/integracion/eventos` recibe un objeto JSON UTF-8 con el [sobre de SCRUM-71](../../../docs/CONTRATO_EVENTOS_ERP.md#sobre-común). Valida los seis campos del sobre y la combinación (`fuente`, `tipo`, `version`) del catálogo de entrada. Los campos específicos de `datos` serán responsabilidad del procesador de SCRUM-74.
+`POST /api/finanzas/integracion/eventos` recibe JSON UTF-8 con el [sobre de SCRUM-71](../../../docs/CONTRATO_EVENTOS_ERP.md#sobre-común). El distribuidor valida `datos` con los DTOs vigentes y selecciona el caso de uso por (`fuente`, `tipo`, `version`).
 
-En la configuración actual, un sobre válido del catálogo recibe `503 PROCESADOR_NO_DISPONIBLE`. Un formato inválido recibe `400 FORMATO_INVALIDO` y una combinación desconocida recibe `400 EVENTO_NO_SOPORTADO`. Los cuerpos que superan el límite del parser reciben `413 CUERPO_DEMASIADO_GRANDE` y los medios incompatibles reciben `415 TIPO_CONTENIDO_NO_SOPORTADO`. Los rechazos ocurren antes del procesamiento financiero. El contrato de transporte y el significado de `200` y `201` con un procesador configurado se describen en el [ADR](../../../docs/ADR_TRANSPORTE_EVENTOS_ERP.md#propuesta-de-recepción-común).
+| Entrada v1 | Manejador local | Resultado |
+|---|---|---|
+| `ecommerce/cobro.confirmado` | Integración E-Commerce | La tarjeta registra el ingreso con el autorizador de sistema configurado. La transferencia queda pendiente. |
+| `compras/factura.validada` | Integración Compras | Registra la factura y la vincula con su cuenta por pagar. |
+| `compras/pago.solicitado` | Integración Compras | Crea una solicitud pendiente de decisión financiera. |
+| `postventa/reembolso.solicitado` | Bloqueado | Valida el contenido y responde `503 REEMBOLSO_NO_HABILITADO`. La ruta general de operaciones admite reembolsos, pero carece de deduplicación por `id_reembolso`. Faltan el acuerdo de referencia y la idempotencia. |
 
-La ruta aplica `MockAdminGuard` y devuelve `403 NO_AUTORIZADO` fuera del entorno local autorizado. El contexto que llega al procesador identifica el modo local. La identidad del servicio y sus permisos deberán venir de SCRUM-43, mediante un principal verificado. `fuente` e identificadores del evento son datos declarados por el emisor. La validación de referencias, autorización financiera, idempotencia persistente y emisión de notificaciones quedan fuera de este punto de entrada.
+Las entradas habilitadas devuelven `{ id_evento, resultado }` con `201` tras el commit de una creación o `200` al recuperar un resultado equivalente. Un formato inválido recibe `400 FORMATO_INVALIDO` y una combinación desconocida recibe `400 EVENTO_NO_SOPORTADO`. Los conflictos reciben `409`. Las dependencias externas indisponibles reciben `503`. E-Commerce conserva sus códigos de negocio. El límite del parser devuelve `413` y un medio incompatible devuelve `415`. [ADR del transporte](../../../docs/ADR_TRANSPORTE_EVENTOS_ERP.md#propuesta-de-recepción-común)
+
+### Idempotencia y atomicidad
+
+La [migración 11](../../../database/local/sql/11_evento_inbox.sql) registra (`fuente`, `id_evento`), tipo, versión, referencia de negocio y huella SHA-256 de `fecha` y `datos` después de validar y transformar el DTO. Un UUID reutilizado con otro contrato o contenido recibe `409 ID_EVENTO_REUTILIZADO` en la ruta común. Cambiar el UUID conserva la idempotencia por `id_pago`, `id_factura_compras` o `referencia_externa` en Compras. Los reenvíos equivalentes recuperan el estado vigente.
+
+La restricción única del Inbox serializa recepciones concurrentes del mismo UUID. El Inbox y las escrituras del servicio comparten el mismo `EntityManager` y confirman junto con los disparadores del Outbox. Compras vuelve a consultar la clave de negocio al tomar el candado de la cuenta, incluso si la solicitud rival llegó por la ruta histórica. El POST histórico de E-Commerce comparte el Inbox cuando está instalado y conserva el formato de respuesta. Antes de la migración continúa con sus claves originales. Para cobros anteriores a la 11, se compara el UUID original con el `id_pago` y la fecha de confirmación almacenados. Esos registros carecen de una huella del sobre y de los UUID alternativos de reenvíos. La ruta común requiere la 11 y responde `503 INBOX_NO_DISPONIBLE` si falta.
+
+### Seguridad y dependencias
+
+`MockAdminGuard` devuelve `403 NO_AUTORIZADO` fuera del entorno local autorizado. El contexto local se genera en el servidor. El contexto de servicio admite fuentes atribuidas a un principal verificado, cuya autenticación y autorización productivas dependen de SCRUM-43. Los identificadores y la fuente declarados en el evento carecen de autoridad financiera. Los adaptadores vigentes verifican la venta y la OC según sus contratos. La definición y validación de `id_venta`, la adopción de los sobres de Compras y el contrato de Postventa siguen pendientes de coordinación externa.
 
 ## Payloads
 Cuenta por cobrar: `{"id_venta":7001,"monto_total":100000}`.

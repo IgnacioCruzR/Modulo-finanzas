@@ -56,6 +56,9 @@ try {
   Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local migracion10_qa
   foreach ($file in @('10_notificaciones_cobro.sql','10_notificaciones_cobro.down.sql','10_notificaciones_cobro.sql')) { Invoke-TaskSql migracion10_qa "database/local/sql/$file" }
   Invoke-TaskSql erp_local 'database/local/sql/10_notificaciones_cobro.sql'
+  Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local migracion11_qa
+  foreach ($file in @('11_evento_inbox.sql','11_evento_inbox.down.sql','11_evento_inbox.sql')) { Invoke-TaskSql migracion11_qa "database/local/sql/$file" }
+  Invoke-TaskSql erp_local 'database/local/sql/11_evento_inbox.sql'
   Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e ECOMMERCE_AUTORIZADOR_ID=1 -e API_HOST=0.0.0.0 $taskApiImage
   $taskReady=$false
   for ($attempt=0; $attempt -lt 30; $attempt++) {
@@ -67,6 +70,8 @@ try {
   Invoke-TaskDocker exec $taskApi mkdir -p /app/tests
   Invoke-TaskDocker cp back/tests/central.integration.cjs "${taskApi}:/app/tests/central.integration.cjs"
   Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node --test /app/tests/central.integration.cjs
+  Invoke-TaskDocker cp back/tests/eventos-distribucion.integration.cjs "${taskApi}:/app/tests/eventos-distribucion.integration.cjs"
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node --test /app/tests/eventos-distribucion.integration.cjs
   Invoke-TaskDocker run --rm --network $taskNetwork -e "FINANZAS_TEST_API=http://${taskApi}:3000" $taskFrontImage sh -c 'node_modules/.bin/esbuild src/features/payments/cash.api.ts --bundle --platform=node --format=cjs --outfile=/tmp/cash-client.cjs && node --test tests/cash-date.cjs tests/central-flow.cjs'
   Invoke-TaskSql erp_local 'database/local/sql/07_seeders.sql'
   $taskBefore = & docker exec $taskPg psql -U erp_user -d erp_local -Atc "SELECT (SELECT count(*) FROM finanzas.operacion_financiera)||':'||saldo_actual FROM finanzas.v_saldo_caja"

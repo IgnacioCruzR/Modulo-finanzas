@@ -18,8 +18,8 @@ async function invalidTransaction(sql) {
 test('Modelo central: migración, API e integridad PostgreSQL', async t => {
   await db.connect();
   try {
-    await t.test('preserva historial y saldo; seis tablas centrales + tres de 08 + una de 09 y nueve FK internas', async () => {
-      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE'")).n, 10);
+    await t.test('preserva historial, saldo y nueve FK internas con las migraciones hasta la 11', async () => {
+      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE'")).n, 11);
       assert.equal((await scalar("SELECT count(*)::int n FROM pg_constraint WHERE connamespace='finanzas'::regnamespace AND contype='f'")).n, 9);
       assert.equal((await scalar('SELECT saldo_actual FROM finanzas.v_saldo_caja')).saldo_actual, '10030000.00');
       assert.equal((await scalar('SELECT count(*)::int n FROM finanzas.operacion_financiera')).n, 4);

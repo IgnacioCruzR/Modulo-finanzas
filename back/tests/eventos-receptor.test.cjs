@@ -32,9 +32,15 @@ async function iniciar(t, procesador) {
   ];
   if (procesador) providers.push({ provide: PROCESADOR_EVENTOS_ERP, useValue: procesador });
   class DependenciasPrueba {}
+  class ReceptorAislado {}
   class ModuloPrueba {}
   Module({
-    imports: [{ module: DependenciasPrueba, global: true, providers, exports: providers.map(p => p.provide) }, FinanzasV2Module],
+    imports: Reflect.getMetadata('imports', FinanzasV2Module),
+    controllers: Reflect.getMetadata('controllers', FinanzasV2Module),
+    providers: Reflect.getMetadata('providers', FinanzasV2Module).filter(p => p.provide !== PROCESADOR_EVENTOS_ERP),
+  })(ReceptorAislado);
+  Module({
+    imports: [{ module: DependenciasPrueba, global: true, providers, exports: providers.map(p => p.provide) }, ReceptorAislado],
   })(ModuloPrueba);
   const app = await NestFactory.create(ModuloPrueba, { logger: false, abortOnError: false });
   t.after(() => app.close());

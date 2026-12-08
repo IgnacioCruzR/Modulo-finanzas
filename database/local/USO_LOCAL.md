@@ -83,8 +83,15 @@ Reconstruir e iniciar los tres servicios cuando la migración haya confirmado.
 No repetir 06 sobre una base ya migrada. Detalles y bloqueos en
 [MODELO_CENTRAL.md](../../docs/MODELO_CENTRAL.md).
 
-Una instalación nueva aplica 01, 02, 04, 06 y 08 automáticamente; termina con seis
-tablas centrales y tres de integración. Los scripts anteriores son historial y no deben reaplicarse después.
+Una instalación nueva con `compose.local.yaml` aplica 01, 02, 04, 06, 08, 09, 10 y 11 automáticamente.
+
+Para habilitar el receptor común en una base local existente, aplicar la migración 11 después de la 10:
+
+```powershell
+Get-Content -Raw -Encoding utf8 database/local/sql/11_evento_inbox.sql | docker compose -f compose.yaml -f compose.local.yaml exec -T postgres psql -U erp_user -d erp_local -v ON_ERROR_STOP=1
+```
+
+La reversa `11_evento_inbox.down.sql` elimina el Inbox vacío. PostgreSQL rechaza la reversa cuando hay recepciones confirmadas para conservar su historial de idempotencia. [Receptor común](../../back/Finanzas/v2/README.md#receptor-común-de-eventos-erp)
 
 ## Datos de desarrollo
 ```powershell

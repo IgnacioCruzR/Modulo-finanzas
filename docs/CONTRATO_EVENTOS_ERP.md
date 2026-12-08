@@ -27,6 +27,8 @@ SCRUM-71 define el contrato JSON de los eventos que Finanzas recibe y publica. L
 
 En las tres salidas, `destinatario` depende del origen de la operación: cuenta por pagar → `compras`, cuenta por cobrar → `ventas`, reembolso → `postventa`. El contrato base es `NotificacionPago`. Los cobros de E-Commerce usan `NotificacionCobro` con `datos.cobro`. Desde la migración 10, los cobros creados directamente en Finanzas llevan `cobro: null`. Pueden existir eventos anteriores a esa migración sin el bloque. `NotificacionReembolso` precisa el destino y `referencias.id_reembolso` sobre el mismo contrato de salida. [Outbox](CONTRATO_INTEGRACION_COMPRAS.md#4-formato-de-notificación) · [Notificaciones de cobro](CONTRATO_INTEGRACION_ECOMMERCE.md#5-notificaciones-de-cobro)
 
+El receptor común de Finanzas procesa en entorno local los sobres de E-Commerce y Compras. Los POST históricos de Compras siguen recibiendo cuerpos planos. Postventa tiene un rechazo explícito mientras se acuerdan la referencia y su idempotencia. La adopción externa permanece pendiente. [Manejadores e idempotencia](../back/Finanzas/v2/README.md#receptor-común-de-eventos-erp)
+
 ## Versionado, idempotencia y trazabilidad
 
 - El consumidor selecciona el contrato por (`fuente`, `tipo`, `version`). Por ejemplo, `compras/pago.solicitado/1` propone solicitar un pago y `finanzas/pago.solicitado/1` comunica que una operación quedó registrada. El `destinatario` determina a quién se entrega la notificación.

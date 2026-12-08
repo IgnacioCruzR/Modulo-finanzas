@@ -5,6 +5,7 @@ import { PATRON_REFERENCIA } from '../compras/compras.dto';
 import type { Resultado } from '../compras/integracion-compras.service';
 import type { EstadoAutorizacion, ResultadoCobro } from '../contratos/integracion-ecommerce.contrato';
 import { conErroresDb } from '../errores-db';
+import { EventoInboxService } from '../eventos/evento-inbox.service';
 import { IntegracionExternaService } from '../integracion-externa.service';
 import { CobroRegistrado, descripcionCobro, estadoOperacion, fechaEmision, idUsuarioValido, mismoCobro, noEsFuturo } from './cobro';
 import { CobroConfirmadoDatosDto, EventoCobroConfirmadoDto, FiltrosCobroDto } from './ecommerce.dto';
@@ -51,6 +52,7 @@ export class IntegracionEcommerceService {
     private readonly db: DataSource,
     private readonly externos: IntegracionExternaService,
     private readonly config: ConfigService,
+    private readonly inbox: EventoInboxService,
   ) {}
 
   /** Estado de las migraciones 09 (tabla de cobros) y 10 (errores y notificaciones). */
@@ -62,65 +64,77 @@ export class IntegracionEcommerceService {
   }
 
   // ------------------------------------------------------------- recepción
-  async recibirCobro(e: EventoCobroConfirmadoDto): Promise<Resultado<ResultadoCobro>> {
+  async recibirCobro(e: EventoCobroConfirmadoDto, exigirInbox = false): Promise<Resultado<ResultadoCobro>> {
     const d = e.datos;
     if (!noEsFuturo(d.fecha_confirmacion)) throw new ErrorCobroException(400, 'FORMATO_INVALIDO', 'fecha_confirmacion no puede estar en el futuro.');
 
     return this.operacion(async () => {
       await this.exigirMigracion();
-      // Un reenvío idéntico responde sin volver a consultar E-Commerce.
-      const previo = await this.cobroPrevio(this.db, d);
-      if (previo) return previo;
-
-      await this.validarVenta(d.id_venta);
-      const tarjeta = d.metodo_pago === 'tarjeta';
-      const autorizador = tarjeta ? await this.autorizadorSistema() : null;
-      const monto = d.monto_total.toFixed(2);
-
-      return this.db.transaction(async m => {
-        if (tarjeta) await m.query(CANDADO_CAJA);
-        // Si la venta aún no tiene cuenta por cobrar, se crea por el total del cobro.
-        await m.query(
-          `INSERT INTO finanzas.cuenta_cobrar(id_venta, monto_total, saldo_pendiente, fecha_emision)
-           VALUES ($1, $2, $2, $3::date) ON CONFLICT (id_venta) DO NOTHING`,
-          [d.id_venta, monto, fechaEmision(d.fecha_confirmacion)]);
-        const [cxc] = await m.query(
-          'SELECT id_cxc, estado, monto_total::text AS monto_total FROM finanzas.cuenta_cobrar WHERE id_venta = $1 FOR UPDATE', [d.id_venta]);
-
-        // Un reenvío concurrente del mismo id_pago pudo confirmarse mientras se esperaba el bloqueo.
-        const concurrente = await this.cobroPrevio(m, d);
-        if (concurrente) return concurrente;
-
-        if (cxc.estado === 'anulada') throw new ErrorCobroException(409, 'VENTA_ANULADA', 'La cuenta por cobrar de la venta está anulada.');
-        if (cxc.estado !== 'pendiente') throw new ErrorCobroException(409, 'VENTA_YA_COBRADA', 'La venta ya fue cobrada.');
-        if (cxc.monto_total !== monto) {
-          throw new ErrorCobroException(409, 'COBRO_PARCIAL',
-            `El monto del cobro (${monto}) no coincide con el total de la venta (${cxc.monto_total}); no se aceptan pagos parciales.`);
-        }
-        const [vigente] = await m.query(
-          `SELECT 1 FROM finanzas.operacion_financiera WHERE id_cxc = $1 AND estado IN ('pendiente', 'ejecutada') LIMIT 1`, [cxc.id_cxc]);
-        if (vigente) throw new ErrorCobroException(409, 'VENTA_YA_COBRADA', 'La venta ya tiene un cobro vigente.');
-        const [caja] = await m.query('SELECT activa FROM finanzas.cuenta_financiera WHERE id_cuenta = 1');
-        if (!caja?.activa) throw new ErrorCobroException(409, 'CAJA_NO_DISPONIBLE', 'Caja inexistente o inactiva.');
-
-        const [{ id_operacion }] = await m.query(
-          'INSERT INTO finanzas.operacion_financiera(id_cxc, monto, metodo_pago, descripcion) VALUES ($1, $2, $3, $4) RETURNING id_operacion',
-          [cxc.id_cxc, monto, d.metodo_pago, descripcionCobro(d.id_pedido, d.id_venta)]);
-        // Los disparadores de 08 y 10 validan origen, estado, pedido/venta y cobro vigente.
-        const [{ id_solicitud }] = await m.query(
-          `INSERT INTO finanzas.solicitud_pago(id_operacion, modulo_origen, referencia_externa) VALUES ($1, 'ventas', $2) RETURNING id_solicitud`,
-          [id_operacion, d.id_pago]);
-        await m.query(
-          `INSERT INTO finanzas.cobro_ecommerce(id_solicitud, id_venta, id_pedido, id_cliente, metodo_pago,
-             referencia_transaccion, fecha_confirmacion, id_evento_origen)
-           VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8)`,
-          [id_solicitud, d.id_venta, d.id_pedido, d.id_cliente, d.metodo_pago, d.referencia_transaccion, d.fecha_confirmacion, e.id_evento]);
-
-        // La pasarela ya cobró: Finanzas solo registra el ingreso. Autoriza, ejecuta y genera el movimiento.
-        if (tarjeta) await m.query('SELECT finanzas.decidir_operacion($1, $2, true, NULL, $3)', [id_operacion, autorizador, 'tarjeta']);
-        return { creado: true, datos: await this.resultado(m, id_operacion) };
-      });
+      const aplicar = (m: EntityManager) => this.procesarCobro(e, m);
+      return this.inbox.registrar(e, d.id_pago, aplicar, exigirInbox ? undefined : () => this.db.transaction(aplicar));
     });
+  }
+
+  private async procesarCobro(e: EventoCobroConfirmadoDto, m: EntityManager): Promise<Resultado<ResultadoCobro>> {
+    const d = e.datos;
+    // Los cobros anteriores al Inbox conservan el pago y la confirmación de su UUID original.
+    const [origen] = await m.query(
+      `SELECT s.referencia_externa, c.fecha_confirmacion=$2::timestamptz AS misma_confirmacion
+       FROM finanzas.cobro_ecommerce c JOIN finanzas.solicitud_pago s USING (id_solicitud)
+       WHERE c.id_evento_origen=$1`, [e.id_evento, d.fecha_confirmacion]);
+    if (origen && (origen.referencia_externa !== d.id_pago || !origen.misma_confirmacion)) {
+      throw new ErrorCobroException(409, 'CONFLICTO', 'id_evento ya fue usado con otros datos de cobro.');
+    }
+    // Un reenvío idéntico responde sin volver a consultar E-Commerce.
+    const previo = await this.cobroPrevio(m, d);
+    if (previo) return previo;
+
+    await this.validarVenta(d.id_venta);
+    const tarjeta = d.metodo_pago === 'tarjeta';
+    const autorizador = tarjeta ? await this.autorizadorSistema() : null;
+    const monto = d.monto_total.toFixed(2);
+
+    if (tarjeta) await m.query(CANDADO_CAJA);
+    // Si la venta aún no tiene cuenta por cobrar, se crea por el total del cobro.
+    await m.query(
+      `INSERT INTO finanzas.cuenta_cobrar(id_venta, monto_total, saldo_pendiente, fecha_emision)
+       VALUES ($1, $2, $2, $3::date) ON CONFLICT (id_venta) DO NOTHING`,
+      [d.id_venta, monto, fechaEmision(d.fecha_confirmacion)]);
+    const [cxc] = await m.query(
+      'SELECT id_cxc, estado, monto_total::text AS monto_total FROM finanzas.cuenta_cobrar WHERE id_venta = $1 FOR UPDATE', [d.id_venta]);
+
+    // Un reenvío concurrente del mismo id_pago pudo confirmarse mientras se esperaba el bloqueo.
+    const concurrente = await this.cobroPrevio(m, d);
+    if (concurrente) return concurrente;
+
+    if (cxc.estado === 'anulada') throw new ErrorCobroException(409, 'VENTA_ANULADA', 'La cuenta por cobrar de la venta está anulada.');
+    if (cxc.estado !== 'pendiente') throw new ErrorCobroException(409, 'VENTA_YA_COBRADA', 'La venta ya fue cobrada.');
+    if (cxc.monto_total !== monto) {
+      throw new ErrorCobroException(409, 'COBRO_PARCIAL',
+        `El monto del cobro (${monto}) no coincide con el total de la venta (${cxc.monto_total}); no se aceptan pagos parciales.`);
+    }
+    const [vigente] = await m.query(
+      `SELECT 1 FROM finanzas.operacion_financiera WHERE id_cxc = $1 AND estado IN ('pendiente', 'ejecutada') LIMIT 1`, [cxc.id_cxc]);
+    if (vigente) throw new ErrorCobroException(409, 'VENTA_YA_COBRADA', 'La venta ya tiene un cobro vigente.');
+    const [caja] = await m.query('SELECT activa FROM finanzas.cuenta_financiera WHERE id_cuenta = 1');
+    if (!caja?.activa) throw new ErrorCobroException(409, 'CAJA_NO_DISPONIBLE', 'Caja inexistente o inactiva.');
+
+    const [{ id_operacion }] = await m.query(
+      'INSERT INTO finanzas.operacion_financiera(id_cxc, monto, metodo_pago, descripcion) VALUES ($1, $2, $3, $4) RETURNING id_operacion',
+      [cxc.id_cxc, monto, d.metodo_pago, descripcionCobro(d.id_pedido, d.id_venta)]);
+    // Los disparadores de 08 y 10 validan origen, estado, pedido/venta y cobro vigente.
+    const [{ id_solicitud }] = await m.query(
+      `INSERT INTO finanzas.solicitud_pago(id_operacion, modulo_origen, referencia_externa) VALUES ($1, 'ventas', $2) RETURNING id_solicitud`,
+      [id_operacion, d.id_pago]);
+    await m.query(
+      `INSERT INTO finanzas.cobro_ecommerce(id_solicitud, id_venta, id_pedido, id_cliente, metodo_pago,
+         referencia_transaccion, fecha_confirmacion, id_evento_origen)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8)`,
+      [id_solicitud, d.id_venta, d.id_pedido, d.id_cliente, d.metodo_pago, d.referencia_transaccion, d.fecha_confirmacion, e.id_evento]);
+
+    // La pasarela ya cobró: Finanzas solo registra el ingreso. Autoriza, ejecuta y genera el movimiento.
+    if (tarjeta) await m.query('SELECT finanzas.decidir_operacion($1, $2, true, NULL, $3)', [id_operacion, autorizador, 'tarjeta']);
+    return { creado: true, datos: await this.resultado(m, id_operacion) };
   }
 
   // ------------------------------------------------------------- consultas
