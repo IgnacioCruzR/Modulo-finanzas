@@ -1,6 +1,7 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import { Role } from '../../../auth/roles.enum';
+import { Roles } from '../../../auth/roles.decorator';
 import { IdFinanzasPipe } from '../finanzas-v2.controller';
-import { MockAdminGuard } from '../mock-admin.guard';
 import { OutboxService } from '../outbox/outbox.service';
 import { FiltrosEventosDto, FiltrosFacturaDto, RecibirFacturaValidadaDto, SolicitudPagoComprasDto } from './compras.dto';
 import { IntegracionComprasService, Resultado } from './integracion-compras.service';
@@ -15,7 +16,7 @@ function responder<T>(res: RespuestaHttp, r: Resultado<T>): T {
 // La autenticación servicio-a-servicio está pendiente del acuerdo con RRHH;
 // por ahora estas rutas usan el mismo guard que el resto de la API.
 @Controller('api/finanzas')
-@UseGuards(MockAdminGuard)
+@Roles(Role.ADMIN)
 export class IntegracionComprasController {
   constructor(private readonly compras: IntegracionComprasService, private readonly outbox: OutboxService) {}
 
