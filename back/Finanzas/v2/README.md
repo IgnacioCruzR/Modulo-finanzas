@@ -23,18 +23,27 @@ Prefijo: `/api/finanzas`. BIGINT y NUMERIC se devuelven como cadenas.
 | POST | /integracion/ecommerce/cobros | Recibir un cobro confirmado por E-Commerce (idempotente por id_pago); tarjeta se autoriza al recibirla, transferencia queda pendiente |
 | GET | /integracion/ecommerce/cobros/:id_pago | Estado y resultado del cobro |
 | GET | /cobros-ecommerce | Bandeja de cobros; filtros estado (pendiente/autorizada/rechazada), metodo_pago, venta y pedido |
+| POST | /integracion/eventos | Validar un sobre ERP en entorno local de pruebas |
 | GET | /eventos | Notificaciones del Outbox (pull) por destinatario y cursor |
 | GET | /eventos/resumen | Conteo del Outbox por destinatario y estado |
 | POST | /eventos/:id_evento/reintentar | Reencolar un evento fallido |
 
-Las rutas de integración requieren la migración 08. Contrato completo, validaciones y
+Las rutas de Compras y el Outbox requieren la migración 08. Contrato completo, validaciones y
 formato de notificación: [CONTRATO_INTEGRACION_COMPRAS.md](../../../docs/CONTRATO_INTEGRACION_COMPRAS.md).
 Las rutas de E-Commerce requieren además las migraciones 09 y 10 y `ECOMMERCE_AUTORIZADOR_ID`
-(usuario de sistema que autoriza los cobros con tarjeta). Sus errores llevan un `codigo` estable
-(el resto de la API conserva su formato): [CONTRATO_INTEGRACION_ECOMMERCE.md](../../../docs/CONTRATO_INTEGRACION_ECOMMERCE.md).
+(usuario de sistema que autoriza los cobros con tarjeta). Sus errores llevan un `codigo` estable.
+[CONTRATO_INTEGRACION_ECOMMERCE.md](../../../docs/CONTRATO_INTEGRACION_ECOMMERCE.md)
 
 Se retiran /pagos y /pagos/:id/ejecutar. No existe ejecución separada.
 Los consumidores deben actualizar rutas, id_operacion, fecha_ejecucion y estados.
+
+## Receptor común de eventos ERP
+
+`POST /api/finanzas/integracion/eventos` recibe un objeto JSON UTF-8 con el [sobre de SCRUM-71](../../../docs/CONTRATO_EVENTOS_ERP.md#sobre-común). Valida los seis campos del sobre y la combinación (`fuente`, `tipo`, `version`) del catálogo de entrada. Los campos específicos de `datos` serán responsabilidad del procesador de SCRUM-74.
+
+En la configuración actual, un sobre válido del catálogo recibe `503 PROCESADOR_NO_DISPONIBLE`. Un formato inválido recibe `400 FORMATO_INVALIDO` y una combinación desconocida recibe `400 EVENTO_NO_SOPORTADO`. Los cuerpos que superan el límite del parser reciben `413 CUERPO_DEMASIADO_GRANDE` y los medios incompatibles reciben `415 TIPO_CONTENIDO_NO_SOPORTADO`. Los rechazos ocurren antes del procesamiento financiero. El contrato de transporte y el significado de `200` y `201` con un procesador configurado se describen en el [ADR](../../../docs/ADR_TRANSPORTE_EVENTOS_ERP.md#propuesta-de-recepción-común).
+
+La ruta aplica `MockAdminGuard` y devuelve `403 NO_AUTORIZADO` fuera del entorno local autorizado. El contexto que llega al procesador identifica el modo local. La identidad del servicio y sus permisos deberán venir de SCRUM-43, mediante un principal verificado. `fuente` e identificadores del evento son datos declarados por el emisor. La validación de referencias, autorización financiera, idempotencia persistente y emisión de notificaciones quedan fuera de este punto de entrada.
 
 ## Payloads
 Cuenta por cobrar: `{"id_venta":7001,"monto_total":100000}`.

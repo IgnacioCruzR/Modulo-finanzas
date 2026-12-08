@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { APP_FILTER } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ENTIDADES_V2 } from './finanzas-v2.entities';
 import { FinanzasV2Controller, FinanzasSaludController, IdFinanzasPipe } from './finanzas-v2.controller';
@@ -14,14 +15,18 @@ import { OutboxService } from './outbox/outbox.service';
 import { ENTIDADES_ECOMMERCE } from './ecommerce/ecommerce.entities';
 import { IntegracionEcommerceController } from './ecommerce/integracion-ecommerce.controller';
 import { IntegracionEcommerceService } from './ecommerce/integracion-ecommerce.service';
+import { EventosController } from './eventos/eventos.controller';
+import { ErroresRecepcionEventosFilter } from './eventos/eventos-http';
+import { EventosService } from './eventos/eventos.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([...ENTIDADES_V2, ...ENTIDADES_INTEGRACION, ...ENTIDADES_ECOMMERCE])],
-  controllers: [FinanzasV2Controller, FinanzasSaludController, IntegracionComprasController, IntegracionEcommerceController],
+  controllers: [FinanzasV2Controller, FinanzasSaludController, IntegracionComprasController, IntegracionEcommerceController, EventosController],
   providers: [
     FinanzasV2Service, MockAdminGuard, IdFinanzasPipe, IntegracionExternaService, IntegracionComprasService, OutboxService,
-    IntegracionEcommerceService,
+    IntegracionEcommerceService, EventosService,
     { provide: ADAPTADORES_REFERENCIAS, inject: [ConfigService], useFactory: crearAdaptadoresReferencias },
+    { provide: APP_FILTER, useClass: ErroresRecepcionEventosFilter },
   ],
 })
 export class FinanzasV2Module {}
