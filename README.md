@@ -10,6 +10,7 @@ La migración incremental 08 agrega tres tablas de integración: `factura_provee
 `solicitud_pago` y `evento_outbox`.
 
 - [Modelo y migración](docs/MODELO_CENTRAL.md)
+- [US14.1 y US14.3: persistencia e idempotencia](docs/IDEMPOTENCIA_US14.md): migración 11, claves, servicio transaccional y pruebas de reinicio.
 - [API y contratos](back/Finanzas/v2/README.md)
 - [Contrato de integración con Compras](docs/CONTRATO_INTEGRACION_COMPRAS.md): facturas
   validadas, solicitudes y resultados de pago, notificaciones (Outbox) y migración 08.

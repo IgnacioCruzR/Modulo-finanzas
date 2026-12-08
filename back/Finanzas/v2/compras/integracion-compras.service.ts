@@ -4,6 +4,7 @@ import type { FacturaValidadaRespuesta, ResultadoPago } from '../contratos/integ
 import { conErroresDb } from '../errores-db';
 import { IntegracionExternaService } from '../integracion-externa.service';
 import { FiltrosFacturaDto, PATRON_REFERENCIA, RecibirFacturaValidadaDto, SolicitudPagoComprasDto } from './compras.dto';
+import { IdempotenciaService } from '../idempotencia/idempotencia.service';
 
 type Consulta = Pick<EntityManager, 'query'> | Pick<DataSource, 'query'>;
 export interface Resultado<T> { creado: boolean; datos: T }
@@ -28,7 +29,8 @@ const VISTA_FACTURA = `
 @Injectable()
 export class IntegracionComprasService {
   private readonly logger = new Logger(IntegracionComprasService.name);
-  constructor(private readonly db: DataSource, private readonly externos: IntegracionExternaService) {}
+  constructor(private readonly db: DataSource, private readonly externos: IntegracionExternaService,
+    private readonly idempotencia: IdempotenciaService) {}
 
   /** true si 08_integracion_compras.sql está aplicada. */
   async disponible(): Promise<boolean> {
@@ -47,15 +49,18 @@ export class IntegracionComprasService {
     if (d.fecha_validacion.slice(0, 10) < d.fecha_emision) throw new BadRequestException('La validación no puede ser anterior a la emisión.');
     if (new Date(d.fecha_validacion).getTime() > Date.now() + 5 * 60_000) throw new BadRequestException('fecha_validacion no puede estar en el futuro.');
 
-    return conErroresDb(this.logger, async () => {
+    return conErroresDb(this.logger, () => this.idempotencia.procesar<FacturaValidadaRespuesta>({
+      emisor: 'compras', tipo: 'factura.validada', claveEvento: `factura:${d.id_factura_compras}`,
+      claveNegocio: `${d.rut_proveedor}:${tipo}:${d.folio}`,
+      evento: d, negocio: { ...d, tipo_dte: tipo, monto_exento: exento },
+    }, async m => {
       // Un reenvío idéntico responde sin volver a consultar Compras.
-      const [previa] = await this.db.query('SELECT * , fecha_emision::text AS fecha_emision, fecha_vencimiento::text AS fecha_vencimiento FROM finanzas.factura_proveedor WHERE id_factura_compras = $1', [d.id_factura_compras]);
+      const [previa] = await m.query('SELECT * , fecha_emision::text AS fecha_emision, fecha_vencimiento::text AS fecha_vencimiento FROM finanzas.factura_proveedor WHERE id_factura_compras = $1', [d.id_factura_compras]);
       if (previa) {
         if (!mismaFactura(previa, d, tipo, exento)) throw new ConflictException('id_factura_compras ya fue recibida con otros datos.');
-        return { creado: false, datos: await this.vistaFactura(this.db, previa.id_factura) };
+        return { creado: false, datos: await this.vistaFactura(m, previa.id_factura) };
       }
       await this.externos.validar('orden_compra', d.id_oc);
-      return this.db.transaction(async m => {
         // Si la OC aún no tiene obligación, se crea por el total de esta factura.
         await m.query(
           `INSERT INTO finanzas.cuenta_pagar(id_oc, monto_total, saldo_pendiente, fecha_emision, fecha_vencimiento)
@@ -70,8 +75,7 @@ export class IntegracionComprasService {
             d.monto_neto.toFixed(2), exento.toFixed(2), d.monto_iva.toFixed(2), d.monto_total.toFixed(2),
             d.fecha_emision, d.fecha_vencimiento ?? null, d.fecha_validacion, d.id_validador]);
         return { creado: true, datos: await this.vistaFactura(m, id_factura) };
-      });
-    });
+    }, (m, original) => this.vistaFactura(m, original.id_factura)));
   }
 
   obtenerFacturaCompras(idFacturaCompras: string) {
@@ -97,8 +101,11 @@ export class IntegracionComprasService {
   // ------------------------------------------------------------- solicitudes
   async solicitarPago(d: SolicitudPagoComprasDto): Promise<Resultado<ResultadoPago>> {
     const monto = d.monto.toFixed(2);
-    return conErroresDb(this.logger, async () => {
-      const [previa] = await this.db.query(
+    return conErroresDb(this.logger, () => this.idempotencia.procesar<ResultadoPago>({
+      emisor: 'compras', tipo: 'pago.solicitado', claveEvento: `solicitud:${d.referencia_externa}`,
+      claveNegocio: d.referencia_externa, evento: d, negocio: d,
+    }, async m => {
+      const [previa] = await m.query(
         `SELECT s.id_operacion, f.id_factura_compras::text AS id_factura_compras, o.monto::text AS monto
          FROM finanzas.solicitud_pago s JOIN finanzas.operacion_financiera o USING (id_operacion)
          LEFT JOIN finanzas.factura_proveedor f ON f.id_factura = s.id_factura
@@ -107,13 +114,12 @@ export class IntegracionComprasService {
         if (previa.id_factura_compras !== String(d.id_factura_compras) || previa.monto !== monto) {
           throw new ConflictException('referencia_externa ya fue usada con otra factura o monto.');
         }
-        return { creado: false, datos: await this.resultado(this.db, previa.id_operacion) };
+        return { creado: false, datos: await this.resultado(m, previa.id_operacion) };
       }
-      const [f] = await this.db.query(
+      const [f] = await m.query(
         'SELECT id_factura, id_cxp, id_oc, tipo_dte, folio FROM finanzas.factura_proveedor WHERE id_factura_compras = $1', [d.id_factura_compras]);
       if (!f) throw new NotFoundException('Factura no recibida por Finanzas.');
       await this.externos.validar('orden_compra', f.id_oc);
-      return this.db.transaction(async m => {
         const [c] = await m.query(
           'SELECT estado, ($2::numeric > saldo_pendiente) AS excede FROM finanzas.cuenta_pagar WHERE id_cxp = $1 FOR UPDATE', [f.id_cxp, monto]);
         if (!c || c.estado === 'anulada' || c.estado === 'pagada' || c.excede) {
@@ -131,8 +137,7 @@ export class IntegracionComprasService {
            VALUES ($1, 'compras', $2, $3, $4)`,
           [id_operacion, d.referencia_externa, f.id_factura, d.id_solicitante ?? null]);
         return { creado: true, datos: await this.resultado(m, id_operacion) };
-      });
-    });
+    }, (m, original) => this.resultado(m, original.id_operacion)));
   }
 
   async consultarSolicitud(referencia: string): Promise<ResultadoPago> {

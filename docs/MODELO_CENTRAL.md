@@ -17,6 +17,8 @@ La migración incremental 08 agrega `factura_proveedor`, `solicitud_pago` y
 La migración 09 agrega `cobro_ecommerce` (1 FK interna más), descrita en
 [CONTRATO_INTEGRACION_ECOMMERCE.md](CONTRATO_INTEGRACION_ECOMMERCE.md#7-migración-incremental-09).
 Las seis tablas centrales y sus reglas no cambian.
+La migración 11 agrega `procesamiento_externo` y `evento_recibido` para US14,
+con cinco FK adicionales en el esquema. Ver [diseño de idempotencia](IDEMPOTENCIA_US14.md).
 
 Las PK son BIGINT IDENTITY; importes NUMERIC(15,2); fechas de cuentas DATE y
 fechas de operaciones TIMESTAMPTZ. Las cinco FK son internas. No hay maestros
@@ -59,7 +61,7 @@ Para volver atrás se restaura el dump en otra base y se verifica antes de susti
 la base de trabajo; no hay una migración inversa que reconstruya cuotas perdidas.
 
 01, 02 y 04 permanecen como historial de instalación. Una base nueva aplica
-01 → 02 → 04 → 06 → 08 → 09 → 10 y termina con seis tablas centrales y cuatro de integración
+01 → 02 → 04 → 06 → 08 → 09 → 10 → 11 y termina con seis tablas centrales y seis de integración
 (10 solo reemplaza funciones). No reaplicar scripts anteriores a 06
 sobre una base migrada. No repetir 06: los renombres identifican su aplicación.
 

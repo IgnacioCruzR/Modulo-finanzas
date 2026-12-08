@@ -9,6 +9,7 @@ import { IntegracionExternaService } from '../integracion-externa.service';
 import { CobroRegistrado, descripcionCobro, estadoOperacion, fechaEmision, idUsuarioValido, mismoCobro, noEsFuturo } from './cobro';
 import { CobroConfirmadoDatosDto, EventoCobroConfirmadoDto, FiltrosCobroDto } from './ecommerce.dto';
 import { ErrorCobroException, traducirErrorDb } from './errores-cobro';
+import { ConflictoIdempotenciaException, IdempotenciaService } from '../idempotencia/idempotencia.service';
 
 type Consulta = Pick<EntityManager, 'query'> | Pick<DataSource, 'query'>;
 export type EstadoIntegracionEcommerce = 'activa' | 'migracion-09-pendiente' | 'migracion-10-pendiente';
@@ -51,6 +52,7 @@ export class IntegracionEcommerceService {
     private readonly db: DataSource,
     private readonly externos: IntegracionExternaService,
     private readonly config: ConfigService,
+    private readonly idempotencia: IdempotenciaService,
   ) {}
 
   /** Estado de las migraciones 09 (tabla de cobros) y 10 (errores y notificaciones). */
@@ -68,8 +70,12 @@ export class IntegracionEcommerceService {
 
     return this.operacion(async () => {
       await this.exigirMigracion();
-      // Un reenvío idéntico responde sin volver a consultar E-Commerce.
-      const previo = await this.cobroPrevio(this.db, d);
+      return this.idempotencia.procesar<ResultadoCobro>({
+        emisor: 'ecommerce', tipo: e.tipo, claveEvento: e.id_evento, claveNegocio: d.id_pago,
+        evento: e, negocio: d,
+      }, async m => {
+      // Compatibilidad con cobros anteriores a 11: se vinculan sin reejecutarlos.
+      const previo = await this.cobroPrevio(m, d);
       if (previo) return previo;
 
       await this.validarVenta(d.id_venta);
@@ -77,7 +83,6 @@ export class IntegracionEcommerceService {
       const autorizador = tarjeta ? await this.autorizadorSistema() : null;
       const monto = d.monto_total.toFixed(2);
 
-      return this.db.transaction(async m => {
         if (tarjeta) await m.query(CANDADO_CAJA);
         // Si la venta aún no tiene cuenta por cobrar, se crea por el total del cobro.
         await m.query(
@@ -119,7 +124,7 @@ export class IntegracionEcommerceService {
         // La pasarela ya cobró: Finanzas solo registra el ingreso. Autoriza, ejecuta y genera el movimiento.
         if (tarjeta) await m.query('SELECT finanzas.decidir_operacion($1, $2, true, NULL, $3)', [id_operacion, autorizador, 'tarjeta']);
         return { creado: true, datos: await this.resultado(m, id_operacion) };
-      });
+      }, (m, original) => this.resultado(m, original.id_operacion));
     });
   }
 
@@ -151,7 +156,12 @@ export class IntegracionEcommerceService {
   /** Errores propios de la integración con código; el resto sigue el tratamiento general de la API. */
   private operacion<T>(accion: () => Promise<T>): Promise<T> {
     return conErroresDb(this.logger, async () => {
-      try { return await accion(); } catch (error) { throw traducirErrorDb(error) ?? error; }
+      try { return await accion(); } catch (error) {
+        if (error instanceof ConflictoIdempotenciaException) {
+          throw new ErrorCobroException(409, error.ambito === 'negocio' ? 'ID_PAGO_REUTILIZADO' : 'CONFLICTO', error.message);
+        }
+        throw traducirErrorDb(error) ?? error;
+      }
     });
   }
 

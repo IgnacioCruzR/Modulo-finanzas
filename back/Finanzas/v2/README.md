@@ -15,6 +15,7 @@ Prefijo: `/api/finanzas`. BIGINT y NUMERIC se devuelven como cadenas.
 | POST | /operaciones/:id/decision | Rechazar o aprobar y ejecutar atómicamente |
 | GET | /caja/saldo | Vista de saldo |
 | GET | /movimientos | Movimientos confirmados |
+| GET | /eventos-recibidos/:emisor/:clave | Recepción persistida, resultado inicial y referencias financieras (migración 11) |
 | POST | /integracion/compras/facturas-validadas | Recibir factura validada por Compras (idempotente) |
 | GET | /integracion/compras/facturas-validadas/:id_factura_compras | Factura y saldo disponible |
 | POST | /integracion/compras/solicitudes-pago | Solicitar el pago de una factura (idempotente) |
@@ -59,6 +60,10 @@ Las creaciones devuelven `201` y las decisiones `200`. Las rutas de negocio
 devuelven `403` cuando la autenticación de prueba no está habilitada.
 
 ## Entorno
+US14.1 y US14.3 requieren `11_idempotencia.sql` después de 10. Las recepciones de
+Compras y E-Commerce comparten un servicio transaccional de idempotencia. Ver
+[diseño, claves y compatibilidad histórica](../../../docs/IDEMPOTENCIA_US14.md).
+
 Node 22 y PostgreSQL 17. Configuración .env en back/ o raíz; synchronize=false.
 El Administrador 1 requiere `MOCK_AUTH_ENABLED=true`, `APP_ENV=local` o `test`,
 y la base `erp_local` en `localhost`, `127.0.0.1`, `::1`, `postgres` o `db`.

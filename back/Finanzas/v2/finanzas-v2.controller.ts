@@ -5,6 +5,7 @@ import { ADMIN_PRUEBA, MockAdminGuard } from './mock-admin.guard';
 import { IntegracionComprasService } from './compras/integracion-compras.service';
 import { OutboxService } from './outbox/outbox.service';
 import { IntegracionEcommerceService } from './ecommerce/integracion-ecommerce.service';
+import { IdempotenciaService } from './idempotencia/idempotencia.service';
 @Injectable()
 export class IdFinanzasPipe implements PipeTransform<string, string> {
   transform(value: string) {
@@ -20,6 +21,7 @@ export class FinanzasSaludController {
     private readonly compras: IntegracionComprasService,
     private readonly outbox: OutboxService,
     private readonly ecommerce: IntegracionEcommerceService,
+    private readonly idempotencia: IdempotenciaService,
   ) {}
 
   @Get('salud')
@@ -31,6 +33,7 @@ export class FinanzasSaludController {
       integracion_compras: (await this.compras.disponible()) ? 'activa' : 'migracion-08-pendiente',
       integracion_ecommerce: await this.ecommerce.estado(),
       outbox: this.outbox.modoPublicador,
+      idempotencia: await this.idempotencia.disponible() ? 'persistente' : 'migracion-11-pendiente',
     };
   }
 }
