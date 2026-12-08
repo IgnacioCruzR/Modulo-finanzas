@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 if (!process.env.FINANZAS_TEST_API?.startsWith('http://finanzas-qa-api-')) throw new Error('Solo se admite la API efímera.');
-const nativeFetch = global.fetch;
+const nativeFetch = require('./auth-helper.cjs').crearFetchAutenticado(process.env.FINANZAS_TEST_API);
 global.fetch = (url, init) => nativeFetch(new URL(url, process.env.FINANZAS_TEST_API), init);
 const { listCashMovements } = require('/tmp/cash-client.cjs');
 

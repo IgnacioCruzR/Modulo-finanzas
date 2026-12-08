@@ -38,7 +38,7 @@ services:
       DB_SCHEMA: finanzas
       DB_SSL: "false"
       APP_ENV: local
-      MOCK_AUTH_ENABLED: "true"
+      JWT_SECRET: ${JWT_SECRET:-desarrollo-finanzas-cambiar-clave}
       INTEGRATION_MODE: ${INTEGRATION_MODE:-local-fixtures}
       # Usuario de sistema que autoriza los cobros con tarjeta de E-Commerce (1 = administrador local).
       ECOMMERCE_AUTORIZADOR_ID: ${ECOMMERCE_AUTORIZADOR_ID:-1}

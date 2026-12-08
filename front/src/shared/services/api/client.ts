@@ -1,5 +1,6 @@
 // Cliente HTTP del módulo. Usa rutas relativas: en Docker Nginx reenvía /api/ a la API,
 // y en desarrollo (npm run dev) lo hace el proxy de vite.config.ts.
+import { currentSession, setSession } from './session';
 const BASE = '/api/finanzas';
  
 export class ApiError extends Error {
@@ -12,15 +13,20 @@ export class ApiError extends Error {
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
+    const headers = new Headers(init.headers);
+    headers.set('Content-Type', 'application/json');
+    const token = currentSession()?.access_token;
+    if (token) headers.set('Authorization', `Bearer ${token}`);
     response = await fetch(`${BASE}${path}`, {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...init.headers },
+      headers,
     });
   } catch {
     throw new ApiError(0, 'No se pudo conectar con el servidor. Verifica que la API esté en ejecución.');
   }
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
+    if (response.status === 401) setSession(null);
     // Nest devuelve `message` como texto (reglas de negocio) o como arreglo (errores del DTO).
     const message = (body as { message?: string | string[] } | null)?.message;
     throw new ApiError(response.status, (Array.isArray(message) ? message.join(' ') : message) ?? 'No se pudo completar la operación.');

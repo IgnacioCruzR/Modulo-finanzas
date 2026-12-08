@@ -7,6 +7,7 @@ const { IdempotenciaService } = require('../dist/Finanzas/v2/idempotencia/idempo
 if (process.env.FINANZAS_TEST_ISOLATED !== '1' || process.env.DB_NAME !== 'erp_local' || process.env.DB_HOST !== 'db') throw new Error('Solo se permite la base efímera de la suite.');
 const db = new DataSource({ type: 'postgres', host: 'db', database: 'erp_local', username: process.env.DB_USER, password: process.env.DB_PASSWORD });
 const base = 'http://127.0.0.1:3000/api/finanzas';
+const fetch = require('./auth-helper.cjs').crearFetchAutenticado(base);
 const factura = { id_factura_compras: 14001, id_oc: 8008, id_proveedor: 42, rut_proveedor: '76086428-5', folio: 14001,
   monto_neto: 1000, monto_iva: 190, monto_total: 1190, fecha_emision: '2026-12-01', fecha_validacion: '2026-12-01T10:00:00Z', id_validador: 7 };
 const solicitud = { referencia_externa: 'US14-PAGO', id_factura_compras: 14001, monto: 100, metodo_pago: 'transferencia', descripcion: 'US14', id_solicitante: 7 };

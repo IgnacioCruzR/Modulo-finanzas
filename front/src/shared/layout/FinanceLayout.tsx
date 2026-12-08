@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { currentSession, setSession } from '../services/api/session';
 
 export type FinancePage = 'Dashboard' | 'Registro de pagos' | 'Registrar pago' | 'Emisión de informes' | 'Configuraciones';
 
@@ -140,7 +141,7 @@ export function FinanceLayout({
         <div className="header-actions">
           <button className="header-action" type="button" aria-label="Mi Perfil">
             <Icon name="user" size={21} />
-            <span className="action-label">Mi Perfil</span>
+            <span className="action-label">{currentSession()?.user.username ?? 'Mi Perfil'}</span>
           </button>
           <div className="notification-wrap">
             <button
@@ -159,7 +160,7 @@ export function FinanceLayout({
               </div>
             )}
           </div>
-          <button className="header-action" type="button" aria-label="Cerrar sesión">
+          <button className="header-action" type="button" aria-label="Cerrar sesión" onClick={() => setSession(null)}>
             <Icon name="logout" size={21} />
             <span className="action-label">Cerrar sesión</span>
           </button>

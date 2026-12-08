@@ -103,7 +103,7 @@ GET /api/finanzas/eventos-recibidos/ecommerce/6f1d2c9a-3b7e-4c11-9a0e-5d2f8b7c4e
 ```
 
 URL-encodear la clave al construir el cliente. Evento no encontrado: 404;
-conflicto: 409; falta migración 11: 503. Se mantiene el guard local existente.
+conflicto: 409; falta migración 11: 503. Tras integrar US10, requiere JWT y rol ADMIN.
 `GET /salud` informa `idempotencia: persistente` o `migracion-11-pendiente`.
 El endpoint `/eventos` sigue siendo el Outbox de salida, no las recepciones.
 

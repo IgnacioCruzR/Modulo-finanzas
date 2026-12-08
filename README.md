@@ -26,7 +26,11 @@ PostgreSQL: localhost:15433, base `erp_local`, usuario `erp_user`.
 Para una base existente aplicar primero la migración descrita en la guía local.
 No borrar el volumen para actualizar.
 
-Administrador 1 e integración mediante fixtures son exclusivos del entorno local.
+Autenticación JWT de US10 integrada: la interfaz permite iniciar y cerrar sesión.
+En una base local vacía se crean `admin / Admin123!` y `cajero / Cajero123!`.
+Las decisiones requieren ADMIN. Estos roles aún deben alinearse con los roles
+generales del ERP; RRHH y las nóminas siguen pendientes de contrato.
+Las cuentas de demostración e integración mediante fixtures son exclusivas del entorno local.
 La base del profesor no está conectada. Dashboard, reportes y configuración
 conservan sus demostraciones; Gestión de caja usa la API y PostgreSQL.
 

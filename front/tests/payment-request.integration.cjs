@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const nativeFetch = global.fetch;
+const nativeFetch = require('./auth-helper.cjs').crearFetchAutenticado(process.env.FINANZAS_TEST_API);
 if (!process.env.FINANZAS_TEST_API?.startsWith('http://finanzas-form-api-')) throw new Error('Solo se permite la API efímera del formulario.');
 const base = process.env.FINANZAS_TEST_API;
 const submissions = [];

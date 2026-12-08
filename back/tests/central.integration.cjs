@@ -5,6 +5,7 @@ const http = require('node:http');
 if (process.env.FINANZAS_TEST_ISOLATED !== '1' || process.env.DB_NAME !== 'erp_local' || !['db', '127.0.0.1'].includes(process.env.DB_HOST)) throw new Error('Esta suite solo admite PostgreSQL efímero.');
 const db = new Client({ host: process.env.DB_HOST, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME, port: Number(process.env.DB_PORT ?? 5432) });
 const base = `http://127.0.0.1:${process.env.PORT ?? 3000}/api/finanzas`;
+const fetch = require('./auth-helper.cjs').crearFetchAutenticado(base);
 async function req(path, body, status = 200) {
   const r = await fetch(base + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await r.json(); assert.equal(r.status, status, JSON.stringify(data)); return data;
@@ -19,7 +20,7 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
   await db.connect();
   try {
     await t.test('preserva historial y saldo; seis tablas centrales y seis de integración con catorce FK internas', async () => {
-      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE'")).n, 12);
+      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE' AND table_name <> 'usuario_seguridad'")).n, 12);
       assert.equal((await scalar("SELECT count(*)::int n FROM pg_constraint WHERE connamespace='finanzas'::regnamespace AND contype='f'")).n, 14);
       assert.equal((await scalar('SELECT saldo_actual FROM finanzas.v_saldo_caja')).saldo_actual, '10030000.00');
       assert.equal((await scalar('SELECT count(*)::int n FROM finanzas.operacion_financiera')).n, 4);
@@ -32,7 +33,7 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       assert.equal(salud.modo, 'transaccional');
       assert.equal(salud.integracion_compras, 'activa');
       assert.equal(salud.integracion_ecommerce, 'activa');
-      assert.equal(salud.autenticacion, 'mock-local');
+      assert.equal(salud.autenticacion, 'jwt');
       await req('/pagos', undefined, 404);
       await req('/operaciones/1/ejecutar', {}, 404);
     });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { FinanceLayout, type FinancePage } from '../../shared/layout/FinanceLayout';
 import { createCashMovement, decideCashMovement, listCashMovements, type MetodoPago } from './cash.api';
+import { currentSession } from '../../shared/services/api/session';
 import type {
   CashMovement,
   MovementDirection,
@@ -19,7 +20,6 @@ const dateFormat = new Intl.DateTimeFormat('es-CL');
 const origins: MovementOrigin[] = ['Ventas', 'Compras', 'Reembolsos'];
 const directions: MovementDirection[] = ['Ingreso', 'Egreso'];
 const statusOptions: MovementStatus[] = ['Pendiente', 'Autorizado', 'Rechazado'];
-const demoAdministrator = 'Administrador 1 · entorno local';
 
 function formatDate(value: string) {
   return dateFormat.format(new Date(`${value}T12:00:00`));
@@ -108,7 +108,7 @@ function MovementDetails({
       </dl>
       <p className="cash-modal-notice"><span aria-hidden="true">i</span> Aprobar registra inmediatamente la ejecución en la caja local del ERP. No realiza transferencias bancarias.</p>
       <div className="cash-modal-actions">
-        {movement.status === 'Pendiente' ? <>
+        {movement.status === 'Pendiente' && currentSession()?.user.role === 'ADMIN' ? <>
           <button type="button" className="cash-button danger-outline" onClick={() => onReject(movement)}>Rechazar solicitud</button>
           <button type="button" className="cash-button success" onClick={() => onAuthorize(movement)}>Autorizar movimiento</button>
         </> : <button type="button" className="cash-button secondary" onClick={onClose}>Cerrar</button>}
@@ -297,7 +297,7 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
             <h1>Autorización de movimientos</h1>
             <p className="cash-subtitle">Revisa y autoriza las entradas y salidas de dinero del ERP LESGO.</p>
           </div>
-          <div className="cash-header-badges"><span className="cash-mode-badge">Entorno local</span><span className="cash-role-badge">{demoAdministrator}</span></div>
+          <div className="cash-header-badges"><span className="cash-mode-badge">Sesión autenticada</span><span className="cash-role-badge">{currentSession()?.user.username} · {currentSession()?.user.role}</span></div>
         </header>
 
         <div className="cash-disclaimer" role="note"><span aria-hidden="true">i</span><p><strong>Caja local del ERP.</strong> Aprobar ejecuta la operación y actualiza los saldos en PostgreSQL. No se realizan transferencias bancarias. La identidad y las referencias externas son de prueba.</p></div>

@@ -5,7 +5,7 @@ Prefijo: `/api/finanzas`. BIGINT y NUMERIC se devuelven como cadenas.
 | Método | Ruta | Uso |
 |---|---|---|
 | GET | /salud | Verifica el modelo activo y la conexión sin credenciales |
-| GET | /usuario | Administrador 1 local |
+| GET | /usuario | Identidad del administrador autenticado |
 | GET, POST | /cuentas-cobrar | Consultar o recibir una obligación de Ventas |
 | GET | /cuentas-cobrar/:id | Detalle |
 | GET, POST | /cuentas-pagar | Consultar o recibir una obligación de Compras |
@@ -57,7 +57,7 @@ Filtros de cuentas: estado y venta/orden_compra. De operaciones: estado
 (pendiente/rechazada/ejecutada) y origen (cobro/proveedor/reembolso).
 
 Las creaciones devuelven `201` y las decisiones `200`. Las rutas de negocio
-devuelven `403` cuando la autenticación de prueba no está habilitada.
+requieren JWT: sin credenciales devuelven `401`; sin el rol necesario, `403`.
 
 ## Entorno
 US14.1 y US14.3 requieren `11_idempotencia.sql` después de 10. Las recepciones de
@@ -65,15 +65,23 @@ Compras y E-Commerce comparten un servicio transaccional de idempotencia. Ver
 [diseño, claves y compatibilidad histórica](../../../docs/IDEMPOTENCIA_US14.md).
 
 Node 22 y PostgreSQL 17. Configuración .env en back/ o raíz; synchronize=false.
-El Administrador 1 requiere `MOCK_AUTH_ENABLED=true`, `APP_ENV=local` o `test`,
-y la base `erp_local` en `localhost`, `127.0.0.1`, `::1`, `postgres` o `db`.
-Fuera de ese entorno, salud informa `autenticacion: "no-configurada"`.
-La autenticación real del actor queda pendiente del contrato con RRHH.
+`POST /auth/login` y `/api/auth/login` reciben `{username,password}` y devuelven
+`access_token`, `token_type` y `user`. Enviar `Authorization: Bearer <token>`.
+Salud es pública e informa `autenticacion: "jwt"`. Las decisiones y las rutas de
+integración/trazabilidad requieren `ADMIN`; las consultas operativas admiten
+`ADMIN` y `CAJERO`, conforme a US10. Esta nomenclatura aún debe acordarse con los
+roles generales del ERP (jefatura, analista y asistente).
+
+Solo si la tabla de usuarios está vacía y el entorno es local/test con base
+`erp_local` en `localhost`, `127.0.0.1`, `::1`, `postgres` o `db`, se crean
+`admin / Admin123!` y `cajero / Cajero123!`. Fuera de ese entorno no se crean
+cuentas de demostración; configurar `JWT_SECRET`. No hay integración de identidad
+con RRHH ni autenticación servicio a servicio acordada todavía.
 
 ## Validación externa
 
 `INTEGRATION_MODE=local-fixtures` usa los siguientes IDs, con los mismos
-requisitos de entorno y base del administrador simulado.
+requisitos de entorno y base de las cuentas locales de demostración.
 
 | Recurso | IDs de prueba | Prefijo de configuración |
 |---|---|---|

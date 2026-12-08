@@ -4,7 +4,6 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ENTIDADES_V2 } from './finanzas-v2.entities';
 import { FinanzasV2Controller, FinanzasSaludController, IdFinanzasPipe } from './finanzas-v2.controller';
 import { FinanzasV2Service } from './finanzas-v2.service';
-import { MockAdminGuard } from './mock-admin.guard';
 import { IntegracionExternaService } from './integracion-externa.service';
 import { ADAPTADORES_REFERENCIAS, crearAdaptadoresReferencias } from './integraciones/adaptadores';
 import { ENTIDADES_INTEGRACION } from './compras/compras.entities';
@@ -21,7 +20,7 @@ import { IdempotenciaController } from './idempotencia/idempotencia.controller';
   imports: [TypeOrmModule.forFeature([...ENTIDADES_V2, ...ENTIDADES_INTEGRACION, ...ENTIDADES_ECOMMERCE])],
   controllers: [FinanzasV2Controller, FinanzasSaludController, IntegracionComprasController, IntegracionEcommerceController, IdempotenciaController],
   providers: [
-    FinanzasV2Service, MockAdminGuard, IdFinanzasPipe, IntegracionExternaService, IntegracionComprasService, OutboxService,
+    FinanzasV2Service, IdFinanzasPipe, IntegracionExternaService, IntegracionComprasService, OutboxService,
     IntegracionEcommerceService, IdempotenciaService,
     { provide: ADAPTADORES_REFERENCIAS, inject: [ConfigService], useFactory: crearAdaptadoresReferencias },
   ],

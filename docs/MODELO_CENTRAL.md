@@ -17,6 +17,8 @@ La migración incremental 08 agrega `factura_proveedor`, `solicitud_pago` y
 La migración 09 agrega `cobro_ecommerce` (1 FK interna más), descrita en
 [CONTRATO_INTEGRACION_ECOMMERCE.md](CONTRATO_INTEGRACION_ECOMMERCE.md#7-migración-incremental-09).
 Las seis tablas centrales y sus reglas no cambian.
+US10 incorpora además `usuario_seguridad` para la autenticación local del módulo;
+no altera las cinco FK centrales. Ver [integración de ramas](INTEGRACION_RAMAS.md).
 La migración 11 agrega `procesamiento_externo` y `evento_recibido` para US14,
 con cinco FK adicionales en el esquema. Ver [diseño de idempotencia](IDEMPOTENCIA_US14.md).
 
