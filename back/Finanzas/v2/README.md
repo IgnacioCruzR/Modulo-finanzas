@@ -46,7 +46,7 @@ Los consumidores deben actualizar rutas, id_operacion, fecha_ejecucion y estados
 | `ecommerce/cobro.confirmado` | Integración E-Commerce | La tarjeta registra el ingreso con el autorizador de sistema configurado. La transferencia queda pendiente. |
 | `compras/factura.validada` | Integración Compras | Registra la factura y la vincula con su cuenta por pagar. |
 | `compras/pago.solicitado` | Integración Compras | Crea una solicitud pendiente de decisión financiera. |
-| `postventa/reembolso.solicitado` | Bloqueado | Valida el contenido y responde `503 REEMBOLSO_NO_HABILITADO`. La ruta general de operaciones admite reembolsos, pero carece de deduplicación por `id_reembolso`. Faltan el acuerdo de referencia y la idempotencia. |
+| `postventa/reembolso.solicitado` | Integración Postventa | Valida el caso comercial y el ingreso original. Reserva el saldo y registra una operación pendiente una sola vez por `id_reembolso`. |
 
 Las entradas habilitadas devuelven `{ id_evento, resultado }` con `201` tras el commit de una creación o `200` al recuperar un resultado equivalente. Un formato inválido recibe `400 FORMATO_INVALIDO` y una combinación desconocida recibe `400 EVENTO_NO_SOPORTADO`. Los conflictos reciben `409`. Las dependencias externas indisponibles reciben `503`. E-Commerce conserva sus códigos de negocio. El límite del parser devuelve `413` y un medio incompatible devuelve `415`. [ADR del transporte](../../../docs/ADR_TRANSPORTE_EVENTOS_ERP.md#propuesta-de-recepción-común)
 
@@ -58,7 +58,7 @@ La restricción única del Inbox serializa recepciones concurrentes del mismo UU
 
 ### Seguridad y dependencias
 
-El receptor exige JWT de usuario con rol `ADMIN` y devuelve `403 NO_AUTORIZADO` fuera del entorno local autorizado. El contexto local se genera en el servidor. El contexto de servicio admite fuentes atribuidas a un principal verificado, cuya autenticación y autorización productivas siguen dependiendo de SCRUM-43. Los identificadores y la fuente declarados en el evento carecen de autoridad financiera. Los adaptadores vigentes verifican la venta y la OC según sus contratos. La definición y validación de `id_venta`, la adopción de los sobres de Compras y el contrato de Postventa siguen pendientes de coordinación externa.
+El receptor exige JWT de usuario con rol `ADMIN` y devuelve `403 NO_AUTORIZADO` fuera del entorno local autorizado. El contexto local se genera en el servidor. El contexto de servicio admite fuentes atribuidas a un principal verificado, cuya autenticación y autorización productivas siguen dependiendo de SCRUM-43. Los identificadores y la fuente declarados en el evento carecen de autoridad financiera. Los adaptadores verifican la venta, la OC y el reembolso según sus contratos. Quedan pendientes la definición y validación externa de `id_venta`, la adopción de los sobres de Compras y la comprobación independiente de una solicitud por caso en Postventa.
 
 ## Payloads
 Cuenta por cobrar: `{"id_venta":7001,"monto_total":100000}`.
@@ -95,7 +95,7 @@ El receptor común requiere además `MOCK_AUTH_ENABLED=true`, `APP_ENV=local` o 
 |---|---|---|
 | Venta | 101, 5001–5010, 7001–7012 | `INTEGRATION_VENTA` |
 | Orden de compra | 75, 7001, 8001–8012 | `INTEGRATION_ORDEN_COMPRA` |
-| Reembolso | 9001, 9002 | `INTEGRATION_REEMBOLSO` |
+| Reembolso | Puente HTTP con el contrato completo para crear y aprobar | `INTEGRATION_REEMBOLSO` |
 | Usuario habilitado para decidir operaciones | 1 | `INTEGRATION_USUARIO` |
 
 `INTEGRATION_MODE=http` es el modo predeterminado. Cada recurso sin adaptador
@@ -110,13 +110,14 @@ módulo también en local, manteniendo los fixtures en los demás recursos.
 
 | HTTP de Finanzas | Significado |
 |---|---|
-| `400` | ID o referencia externa inválida. Una referencia externa inexistente conserva el `400` que espera la API, incluso si el puente devuelve `404`. |
-| `404` | Cuenta u operación interna inexistente. |
+| `400` | ID o referencia externa inválida. La validación genérica de una referencia inexistente conserva el `400`, incluso si el puente devuelve `404`. |
+| `404` | Cuenta u operación interna inexistente. En el flujo de reembolsos también indica una solicitud o un pago original inexistente. |
 | `409` | Conflicto de negocio, como una referencia existente e inhabilitada, un `409` del puente, un duplicado local o saldo incompatible. |
 | `503` | Contrato pendiente, configuración inválida, fallo de red, timeout o respuesta incompatible. También se usa si el servicio externo rechaza la autenticación del puente. |
 
 Los contratos nativos y los puntos pendientes están en el
 [modelo y auditoría de integraciones](../../../docs/MODELO_CENTRAL.md#contratos-observados-y-pendientes).
+Los reembolsos requieren la migración 12 y la URL base de Postventa. Ambas rutas comparten el mismo saldo reembolsable y la deduplicación. [Contrato de Postventa](../../../docs/CONTRATO_INTEGRACION_POSTVENTA.md)
 Las pruebas unitarias se ejecutan con `npm run test:integraciones --prefix back`.
 
 Ver [modelo y migración](../../../docs/MODELO_CENTRAL.md).

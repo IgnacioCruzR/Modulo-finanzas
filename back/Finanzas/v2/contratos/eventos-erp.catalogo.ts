@@ -14,8 +14,8 @@ type IdentidadEvento<Evento extends EventoErp<string, string, number, unknown>> 
   Evento extends unknown ? Pick<Evento, 'fuente' | 'tipo' | 'version'> : never;
 
 type EntradaCatalogo =
-  | (IdentidadEvento<EventoCobroConfirmado> & { estado: 'implementado' })
-  | (IdentidadEvento<EventoFacturaValidada | EventoSolicitudPago | EventoReembolsoSolicitado> & { estado: 'propuesto' });
+  | (IdentidadEvento<EventoCobroConfirmado | EventoReembolsoSolicitado> & { estado: 'implementado' })
+  | (IdentidadEvento<EventoFacturaValidada | EventoSolicitudPago> & { estado: 'propuesto' });
 
 /** Catálogo de contratos desde Finanzas. El estado de propuesta indica que falta acuerdo externo. */
 export const CATALOGO_EVENTOS_ERP = {
@@ -23,7 +23,7 @@ export const CATALOGO_EVENTOS_ERP = {
     { fuente: 'ecommerce', tipo: TIPO_EVENTO_COBRO, version: VERSION_CONTRATO_ECOMMERCE, estado: 'implementado' },
     { fuente: 'compras', tipo: TIPO_EVENTO_FACTURA_VALIDADA, version: VERSION_CONTRATO, estado: 'propuesto' },
     { fuente: 'compras', tipo: TIPO_EVENTO_SOLICITUD_PAGO, version: VERSION_CONTRATO, estado: 'propuesto' },
-    { fuente: 'postventa', tipo: TIPO_EVENTO_REEMBOLSO, version: VERSION_EVENTO_REEMBOLSO, estado: 'propuesto' },
+    { fuente: 'postventa', tipo: TIPO_EVENTO_REEMBOLSO, version: VERSION_EVENTO_REEMBOLSO, estado: 'implementado' },
   ] as const satisfies readonly EntradaCatalogo[],
   salida: TIPOS_EVENTO.map(tipo => ({
     fuente: 'finanzas', tipo, version: VERSION_CONTRATO, estado: 'implementado', destinatarios: DESTINATARIOS,

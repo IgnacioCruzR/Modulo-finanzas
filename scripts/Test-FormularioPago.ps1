@@ -23,13 +23,14 @@ try {
     Start-Sleep -Seconds 1
   }
   if (!$taskReady) { throw 'No inicio PostgreSQL efimero.' }
-  foreach ($file in @('database/local/sql/01_schema.sql','database/local/sql/02_operaciones.sql','database/local/sql/04_cuotas.sql','database/local/sql/06_modelo_central.sql','seeders_finanzas.sql')) {
+  $taskSql = @('01_schema','02_operaciones','04_cuotas','06_modelo_central','08_integracion_compras','09_integracion_ecommerce','10_notificaciones_cobro','11_evento_inbox','12_reembolsos_postventa') | ForEach-Object { "database/local/sql/$_.sql" }
+  foreach ($file in @($taskSql) + @('seeders_finanzas.sql')) {
     Get-Content -Raw -Encoding UTF8 $file | & docker exec -i $taskPg psql -U erp_user -d erp_local -v ON_ERROR_STOP=1 -q
     if ($LASTEXITCODE -ne 0) { throw "Fallo SQL: $file" }
   }
   "INSERT INTO finanzas.cuenta_pagar(id_oc,monto_total,saldo_pendiente) VALUES(7001,98000,98000);" | & docker exec -i $taskPg psql -U erp_user -d erp_local -v ON_ERROR_STOP=1 -q
   if ($LASTEXITCODE -ne 0) { throw 'Fallo el fixture de Compras.' }
-  Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e DB_SSL=false -e APP_ENV=local -e INTEGRATION_MODE=local-fixtures -e "JWT_SECRET=$taskJwt" -e API_HOST=0.0.0.0 finanzas-form-test-api
+  Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e DB_SSL=false -e APP_ENV=local -e INTEGRATION_MODE=local-fixtures -e INTEGRATION_REEMBOLSO_ADAPTER=http-bridge -e INTEGRATION_REEMBOLSO_URL=http://127.0.0.1:3081/api/postventa/reembolsos -e ECOMMERCE_AUTORIZADOR_ID=1 -e "JWT_SECRET=$taskJwt" -e API_HOST=0.0.0.0 finanzas-form-test-api
   $taskReady=$false
   for ($attempt=0; $attempt -lt 30; $attempt++) {
     & docker exec $taskApi node -e "fetch('http://127.0.0.1:3000/api/finanzas/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" *> $null
@@ -38,8 +39,11 @@ try {
   }
   if (!$taskReady) { throw 'No inicio la API efimera.' }
   Invoke-TaskDocker exec $taskApi mkdir -p /app/tests
+  Invoke-TaskDocker cp back/tests/postventa-qa.cjs "${taskApi}:/app/tests/postventa-qa.cjs"
+  Invoke-TaskDocker exec -d -e FINANZAS_TEST_ISOLATED=1 -e POSTVENTA_QA_FORMULARIO=1 $taskApi node /app/tests/postventa-qa.cjs
   Invoke-TaskDocker cp back/tests/token-qa.cjs "${taskApi}:/app/tests/token-qa.cjs"
   $taskToken = Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node /app/tests/token-qa.cjs
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e "FINANZAS_TEST_TOKEN=$taskToken" $taskApi node /app/tests/postventa-qa.cjs preparar
   Invoke-TaskDocker run --rm --network $taskNetwork -e "FINANZAS_TEST_API=http://${taskApi}:3000" -e "FINANZAS_TEST_TOKEN=$taskToken" finanzas-form-test-front sh -c 'node_modules/.bin/esbuild src/features/payments/paymentRequest.validation.ts --bundle --platform=node --format=cjs --outfile=/tmp/payment-validation.cjs && node_modules/.bin/esbuild src/features/payments/paymentRequest.api.ts --bundle --platform=node --format=cjs --outfile=/tmp/payment-api.cjs && node --test tests/payment-request.integration.cjs'
 }
 finally {

@@ -60,7 +60,10 @@ try {
   Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local migracion11_qa
   foreach ($file in @('11_evento_inbox.sql','11_evento_inbox.down.sql','11_evento_inbox.sql')) { Invoke-TaskSql migracion11_qa "database/local/sql/$file" }
   Invoke-TaskSql erp_local 'database/local/sql/11_evento_inbox.sql'
-  Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e "JWT_SECRET=$taskJwt" -e ECOMMERCE_AUTORIZADOR_ID=1 -e API_HOST=0.0.0.0 $taskApiImage
+  Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local migracion12_qa
+  foreach ($file in @('12_reembolsos_postventa.sql','12_reembolsos_postventa.down.sql','12_reembolsos_postventa.sql')) { Invoke-TaskSql migracion12_qa "database/local/sql/$file" }
+  Invoke-TaskSql erp_local 'database/local/sql/12_reembolsos_postventa.sql'
+  Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e INTEGRATION_REEMBOLSO_ADAPTER=http-bridge -e INTEGRATION_REEMBOLSO_URL=http://127.0.0.1:3081/api/postventa/reembolsos -e "JWT_SECRET=$taskJwt" -e ECOMMERCE_AUTORIZADOR_ID=1 -e API_HOST=0.0.0.0 $taskApiImage
   $taskReady=$false
   for ($attempt=0; $attempt -lt 30; $attempt++) {
     & docker exec $taskApi node -e "fetch('http://127.0.0.1:3000/api/finanzas/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" *> $null
@@ -69,6 +72,8 @@ try {
   }
   if (!$taskReady) { throw 'La API de pruebas no inició.' }
   Invoke-TaskDocker exec $taskApi mkdir -p /app/tests
+  Invoke-TaskDocker cp back/tests/postventa-qa.cjs "${taskApi}:/app/tests/postventa-qa.cjs"
+  Invoke-TaskDocker exec -d -e FINANZAS_TEST_ISOLATED=1 $taskApi node /app/tests/postventa-qa.cjs
   Invoke-TaskDocker cp back/tests/token-qa.cjs "${taskApi}:/app/tests/token-qa.cjs"
   $taskToken = Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node /app/tests/token-qa.cjs
   $taskTokenEnv = "FINANZAS_TEST_TOKEN=$taskToken"
@@ -76,6 +81,8 @@ try {
   Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e $taskTokenEnv $taskApi node --test /app/tests/central.integration.cjs
   Invoke-TaskDocker cp back/tests/eventos-distribucion.integration.cjs "${taskApi}:/app/tests/eventos-distribucion.integration.cjs"
   Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e $taskTokenEnv $taskApi node --test /app/tests/eventos-distribucion.integration.cjs
+  Invoke-TaskDocker cp back/tests/postventa.integration.cjs "${taskApi}:/app/tests/postventa.integration.cjs"
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e $taskTokenEnv $taskApi node --test /app/tests/postventa.integration.cjs
   Invoke-TaskDocker cp back/tests/eventos-migracion.integration.cjs "${taskApi}:/app/tests/eventos-migracion.integration.cjs"
   Invoke-TaskDocker cp database/local/sql "${taskApi}:/tmp/us13-sql"
   Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e FINANZAS_TEST_SQL_DIR=/tmp/us13-sql $taskApi node --test /app/tests/eventos-migracion.integration.cjs

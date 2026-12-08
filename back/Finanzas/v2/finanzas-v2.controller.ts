@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Param, PipeTransform, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Param, PipeTransform, Post, Query, Req, Res } from '@nestjs/common';
 import { CrearCuentaCobrarDto, CrearCuentaPagarDto, CrearOperacionDto, DecisionOperacionDto, FiltrosCuentaDto, FiltrosOperacionDto } from './finanzas-v2.dto';
 import { FinanzasV2Service } from './finanzas-v2.service';
 import { Public } from '../../auth/public.decorator';
@@ -60,7 +60,12 @@ export class FinanzasV2Controller {
   @Roles(Role.ADMIN, Role.CAJERO)
   @Get('operaciones/:id') operacion(@Param('id', IdFinanzasPipe) id: string) { return this.service.obtenerOperacion(id); }
   @Roles(Role.ADMIN, Role.CAJERO)
-  @Post('operaciones') crearOperacion(@Body() d: CrearOperacionDto) { return this.service.crearOperacion(d); }
+  @Post('operaciones')
+  async crearOperacion(@Body() d: CrearOperacionDto, @Res({ passthrough: true }) res: { status(code: number): unknown }) {
+    const { creado, datos } = await this.service.crearOperacion(d);
+    res.status(creado ? 201 : 200);
+    return datos;
+  }
   @Roles(Role.ADMIN)
   @Post('operaciones/:id/decision') @HttpCode(200)
   decidir(@Param('id', IdFinanzasPipe) id: string, @Body() d: DecisionOperacionDto, @Req() req: { user: { id: number } }) {

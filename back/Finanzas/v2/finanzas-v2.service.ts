@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import { conErroresDb } from './errores-db';
 import { CrearCuentaCobrarDto, CrearCuentaPagarDto, CrearOperacionDto, DecisionOperacionDto, FiltrosCuentaDto, FiltrosOperacionDto } from './finanzas-v2.dto';
@@ -10,14 +11,27 @@ const CUENTAS = {
 } as const;
 interface OperacionFila {
   id_operacion: string; id_cxc: string | null; id_cxp: string | null; id_reembolso: string | null;
-  monto: string; metodo_pago: string | null; estado: string;
+  id_cobro_origen: string | null; monto: string; metodo_pago: string | null; estado: string;
 }
+type SolicitudReembolso = Pick<CrearOperacionDto, 'monto' | 'metodo_pago' | 'descripcion'> & { id_reembolso: number };
+const CAMPOS_OPERACION = 'id_operacion,id_cxc,id_cxp,id_reembolso,monto,metodo_pago,estado,fecha_solicitud,fecha_ejecucion,descripcion';
+const CONFLICTOS_REEMBOLSO = new Set([
+  'REEMBOLSO_HISTORICO_SIN_VINCULO', 'PAGO_ORIGINAL_NO_EJECUTADO', 'REEMBOLSO_TOTAL_NO_ADMITIDO', 'SALDO_REEMBOLSABLE_INSUFICIENTE',
+]);
 @Injectable()
 export class FinanzasV2Service {
   private readonly logger = new Logger(FinanzasV2Service.name);
   constructor(private readonly db: DataSource, private readonly externos: IntegracionExternaService) {}
   private operation<T>(action: () => Promise<T>): Promise<T> {
-    return conErroresDb(this.logger, action);
+    return conErroresDb(this.logger, async () => {
+      try { return await action(); } catch (error) {
+        const pg = (error as { driverError?: { code: string; hint?: string; message: string } })?.driverError;
+        if (pg?.code === 'P0001' && pg.hint && CONFLICTOS_REEMBOLSO.has(pg.hint)) {
+          throw new ConflictException({ statusCode: 409, codigo: pg.hint, message: pg.message });
+        }
+        throw error;
+      }
+    });
   }
   health() {
     return this.operation(async () => {
@@ -58,12 +72,12 @@ export class FinanzasV2Service {
   }
   listarOperaciones(f: FiltrosOperacionDto) {
     return this.operation(() => this.db.query(
-      `SELECT * FROM finanzas.operacion_financiera WHERE ($1::text IS NULL OR estado=$1)
+      `SELECT ${CAMPOS_OPERACION} FROM finanzas.operacion_financiera WHERE ($1::text IS NULL OR estado=$1)
        AND ($2::text IS NULL OR CASE WHEN id_cxc IS NOT NULL THEN 'cobro' WHEN id_cxp IS NOT NULL THEN 'proveedor' ELSE 'reembolso' END=$2)
        ORDER BY id_operacion DESC`, [f.estado ?? null, f.origen ?? null]));
   }
   private async detalle(m: EntityManager, id: string) {
-    const [o] = await m.query('SELECT * FROM finanzas.operacion_financiera WHERE id_operacion=$1', [id]);
+    const [o] = await m.query(`SELECT ${CAMPOS_OPERACION} FROM finanzas.operacion_financiera WHERE id_operacion=$1`, [id]);
     if (!o) throw new NotFoundException('Operación no encontrada.');
     const [autorizacion] = await m.query('SELECT * FROM finanzas.autorizacion_financiera WHERE id_operacion=$1', [id]);
     const [movimiento] = await m.query('SELECT * FROM finanzas.movimiento_financiero WHERE id_operacion=$1', [id]);
@@ -72,8 +86,7 @@ export class FinanzasV2Service {
   obtenerOperacion(id: string) {
     return this.operation(() => this.db.transaction('REPEATABLE READ', m => this.detalle(m, id)));
   }
-  private async validarOrigenExterno(o: Pick<OperacionFila, 'id_cxc' | 'id_cxp' | 'id_reembolso'>) {
-    if (o.id_reembolso != null) return this.externos.validar('reembolso', o.id_reembolso);
+  private async validarOrigenExterno(o: Pick<OperacionFila, 'id_cxc' | 'id_cxp'>) {
     const tipo: TipoCuenta = o.id_cxc != null ? 'cobrar' : 'pagar';
     const c = CUENTAS[tipo];
     const [cuenta] = await this.db.query(`SELECT ${c.origen} AS origen FROM ${c.tabla} WHERE ${c.pk}=$1`, [o.id_cxc ?? o.id_cxp]);
@@ -89,20 +102,79 @@ export class FinanzasV2Service {
   }
   crearOperacion(d: CrearOperacionDto) {
     if ([d.id_cxc, d.id_cxp, d.id_reembolso].filter(v => v != null).length !== 1) throw new BadRequestException('Indica exactamente un origen: id_cxc, id_cxp o id_reembolso.');
-    const o = { id_cxc: d.id_cxc == null ? null : String(d.id_cxc), id_cxp: d.id_cxp == null ? null : String(d.id_cxp), id_reembolso: d.id_reembolso == null ? null : String(d.id_reembolso), monto: d.monto.toFixed(2) };
+    if (d.id_reembolso != null) return this.registrarReembolso({ ...d, id_reembolso: d.id_reembolso });
+    const o = { id_cxc: d.id_cxc == null ? null : String(d.id_cxc), id_cxp: d.id_cxp == null ? null : String(d.id_cxp), monto: d.monto.toFixed(2) };
     return this.operation(async () => {
       await this.validarOrigenExterno(o);
       return this.db.transaction(async m => {
         await this.validarObligacion(m, o);
-        const [caja] = await m.query('SELECT activa FROM finanzas.cuenta_financiera WHERE id_cuenta=1');
-        if (!caja?.activa) throw new ConflictException('Caja inexistente o inactiva.');
+        await this.exigirCaja(m);
         const [{ id_operacion }] = await m.query(
-          'INSERT INTO finanzas.operacion_financiera(id_cxc,id_cxp,id_reembolso,monto,metodo_pago,descripcion) VALUES($1,$2,$3,$4,$5,$6) RETURNING id_operacion',
-          [o.id_cxc, o.id_cxp, o.id_reembolso, o.monto, d.metodo_pago ?? null, d.descripcion || null]);
-        return this.detalle(m, id_operacion);
+          'INSERT INTO finanzas.operacion_financiera(id_cxc,id_cxp,monto,metodo_pago,descripcion) VALUES($1,$2,$3,$4,$5) RETURNING id_operacion',
+          [o.id_cxc, o.id_cxp, o.monto, d.metodo_pago ?? null, d.descripcion || null]);
+        return { creado: true, datos: await this.detalle(m, id_operacion) };
       });
     });
   }
+
+  private async exigirCaja(m: EntityManager) {
+    const [caja] = await m.query('SELECT activa FROM finanzas.cuenta_financiera WHERE id_cuenta=1');
+    if (!caja?.activa) throw new ConflictException('Caja inexistente o inactiva.');
+  }
+
+  private async verificarReembolso(q: Pick<EntityManager, 'query'>, id: string, monto: number) {
+    const solicitud = await this.externos.obtenerReembolso(id);
+    if (solicitud.monto !== monto) throw new ConflictException({
+      statusCode: 409, codigo: 'MONTO_REEMBOLSO_INCONSISTENTE', message: 'El monto difiere del aprobado por Postventa.',
+    });
+    const [pago]: { id_cobro: string; id_venta: string; id_pedido: string }[] = await q.query(
+      `SELECT c.id_cobro, c.id_venta, c.id_pedido FROM finanzas.cobro_ecommerce c
+       JOIN finanzas.solicitud_pago s USING (id_solicitud) WHERE s.modulo_origen='ventas' AND s.referencia_externa=$1`, [solicitud.id_pago]);
+    if (!pago) throw new NotFoundException({
+      statusCode: 404, codigo: 'PAGO_ORIGINAL_NO_ENCONTRADO', message: 'El pago original no está registrado en Finanzas.',
+    });
+    if (pago.id_venta !== solicitud.id_venta || pago.id_pedido !== solicitud.id_pedido) throw new ConflictException({
+      statusCode: 409, codigo: 'REFERENCIAS_REEMBOLSO_INCONSISTENTES', message: 'La venta y el pedido deben corresponder al pago original.',
+    });
+    return { idCobro: pago.id_cobro, motivo: solicitud.motivo };
+  }
+
+  registrarReembolso(d: SolicitudReembolso, transaccion?: EntityManager) {
+    if (!Number.isSafeInteger(d.monto) || d.monto <= 0) throw new BadRequestException({
+      statusCode: 400, codigo: 'MONTO_REEMBOLSO_INVALIDO', message: 'El monto del reembolso debe ser un entero positivo en CLP.',
+    });
+    const id = String(d.id_reembolso);
+    const descripcion = d.descripcion?.trim() || null;
+    const huella = createHash('sha256').update(JSON.stringify([d.monto, d.metodo_pago ?? null, descripcion])).digest();
+    const guardar = async (m: EntityManager) => {
+      const [{ disponible }] = await m.query("SELECT to_regprocedure('finanzas.validar_reembolso_vinculado()') IS NOT NULL AS disponible");
+      if (!disponible) throw new ServiceUnavailableException({
+        statusCode: 503, codigo: 'REEMBOLSO_NO_CONFIGURADO', message: 'Falta aplicar la migración 12 de Postventa.',
+      });
+
+      // El bloqueo de la clave de negocio cubre ambas rutas, incluso con UUID distintos.
+      await m.query("SELECT pg_advisory_xact_lock(hashtext('finanzas.reembolso'), hashtext($1))", [id]);
+      const [previo] = await m.query(
+        'SELECT id_operacion, huella_reembolso=$2 AS coincide FROM finanzas.operacion_financiera WHERE id_reembolso=$1', [id, huella]);
+      if (previo) {
+        if (!previo.coincide) throw new ConflictException({
+          statusCode: 409, codigo: 'ID_REEMBOLSO_REUTILIZADO', message: 'El id_reembolso ya existe con otro contenido o requiere conciliación histórica.',
+        });
+        return { creado: false, datos: await this.detalle(m, previo.id_operacion) };
+      }
+
+      const { idCobro, motivo } = await this.verificarReembolso(m, id, d.monto);
+      await this.exigirCaja(m);
+      // El disparador de la migración 12 valida y reserva el saldo bajo el bloqueo del cobro.
+      const [{ id_operacion }] = await m.query(
+        `INSERT INTO finanzas.operacion_financiera(id_reembolso,id_cobro_origen,huella_reembolso,monto,metodo_pago,descripcion)
+         VALUES($1,$2,$3,$4,$5,$6) RETURNING id_operacion`, [id, idCobro, huella, d.monto, d.metodo_pago ?? null, descripcion ?? motivo]);
+      await m.query("INSERT INTO finanzas.solicitud_pago(id_operacion,modulo_origen,referencia_externa) VALUES($1,'postventa',$2)", [id_operacion, id]);
+      return { creado: true, datos: await this.detalle(m, id_operacion) };
+    };
+    return this.operation(() => transaccion ? guardar(transaccion) : this.db.transaction('READ COMMITTED', guardar));
+  }
+
   decidirOperacion(id: string, d: DecisionOperacionDto, autorizador: number) {
     if (d.decision === 'rechazada' && !d.observacion?.trim()) throw new BadRequestException('Debes indicar el motivo del rechazo.');
     if (d.decision === 'rechazada' && d.metodo_pago !== undefined) throw new BadRequestException('El rechazo no recibe método de pago.');
@@ -113,9 +185,17 @@ export class FinanzasV2Service {
       if (o.estado !== 'pendiente') throw new ConflictException('La operación ya tiene una decisión.');
       if (d.decision === 'aprobada') {
         if (!(d.metodo_pago ?? o.metodo_pago)) throw new BadRequestException('La ejecución requiere método de pago.');
-        await this.validarOrigenExterno(o);
+        if (o.id_reembolso != null) {
+          if (o.id_cobro_origen == null) throw new ConflictException({
+            statusCode: 409, codigo: 'REEMBOLSO_HISTORICO_SIN_VINCULO', message: 'Conciliar el reembolso con su pago antes de autorizarlo.',
+          });
+          const { idCobro } = await this.verificarReembolso(this.db, o.id_reembolso, Number(o.monto));
+          if (idCobro !== o.id_cobro_origen) throw new ConflictException({
+            statusCode: 409, codigo: 'REFERENCIAS_REEMBOLSO_INCONSISTENTES', message: 'Postventa cambió el pago vinculado al reembolso.',
+          });
+        } else await this.validarOrigenExterno(o);
       }
-      return this.db.transaction(async m => {
+      return this.db.transaction('READ COMMITTED', async m => {
         // La función SQL adquiere siempre primero el candado de caja y revalida las filas.
         await m.query('SELECT finanzas.decidir_operacion($1,$2,$3,$4,$5)',
           [id, autorizador, d.decision === 'aprobada', d.observacion?.trim() || null, d.metodo_pago ?? null]);

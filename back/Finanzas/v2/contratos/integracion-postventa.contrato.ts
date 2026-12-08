@@ -4,14 +4,29 @@ import type { MetodoPago, NotificacionPago, ResultadoPago } from './integracion-
 export const TIPO_EVENTO_REEMBOLSO = 'reembolso.solicitado' as const;
 export const VERSION_EVENTO_REEMBOLSO = 1 as const;
 
-/** Propuesta basada en los campos de la operación financiera de reembolso. */
+/** Solicitud comercial aprobada. Finanzas registra una operación pendiente. */
 export interface ReembolsoSolicitadoDatos {
-  /** ID de Postventa, entero positivo seguro en JSON. Clave de negocio propuesta. */
+  /** ID de Postventa, entero positivo seguro en JSON y clave de negocio en Finanzas. */
   id_reembolso: number;
-  /** Importe positivo en CLP con hasta dos decimales, según la operación existente. */
+  /** Importe parcial positivo, en CLP enteros, igual al confirmado por Postventa. */
   monto: number;
   metodo_pago?: MetodoPago | null;
+  /** Nota opcional de Finanzas. Si se omite, se usa el motivo comercial. */
   descripcion?: string;
+}
+
+/** GET {INTEGRATION_REEMBOLSO_URL}/{id_reembolso}. Base: /api/postventa/reembolsos. */
+export interface ReembolsoPostventa {
+  id: string;
+  habilitada: boolean;
+  id_venta: string;
+  id_pedido: string;
+  id_pago: string;
+  monto: number;
+  moneda: 'CLP';
+  estado: string;
+  motivo: string;
+  fecha_solicitud: string;
 }
 
 export type EventoReembolsoSolicitado = EventoErp<

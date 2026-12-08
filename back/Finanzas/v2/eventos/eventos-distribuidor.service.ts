@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import type { EntityManager } from 'typeorm';
@@ -12,6 +12,7 @@ import { codigoValidacion, ErrorCobroException } from '../ecommerce/errores-cobr
 import { IntegracionEcommerceService } from '../ecommerce/integracion-ecommerce.service';
 import { conErroresDb } from '../errores-db';
 import { CrearOperacionDto } from '../finanzas-v2.dto';
+import { FinanzasV2Service } from '../finanzas-v2.service';
 import { EventoInboxService } from './evento-inbox.service';
 import { EventosLocalGuard } from './eventos-local.guard';
 import type { ContextoEmisorEvento, ProcesadorEventosErp, SobreEventoEntrante } from './eventos-receptor.port';
@@ -45,6 +46,7 @@ export class EventosDistribuidorService implements ProcesadorEventosErp {
     private readonly compras: IntegracionComprasService,
     private readonly inbox: EventoInboxService,
     private readonly guardLocal: EventosLocalGuard,
+    private readonly finanzas: FinanzasV2Service,
   ) {}
 
   async procesar(evento: SobreEventoEntrante, emisor: ContextoEmisorEvento) {
@@ -77,25 +79,24 @@ export class EventosDistribuidorService implements ProcesadorEventosErp {
 
   private factura(evento: SobreEventoEntrante) {
     const datos = validarDatos(RecibirFacturaValidadaDto, evento.datos);
-    return this.registrarCompras(evento, datos, String(datos.id_factura_compras), m => this.compras.recibirFactura(datos, m));
+    return this.registrarConInbox(evento, datos, String(datos.id_factura_compras), m => this.compras.recibirFactura(datos, m));
   }
 
   private pago(evento: SobreEventoEntrante) {
     const datos = validarDatos(SolicitudPagoComprasDto, evento.datos);
-    return this.registrarCompras(evento, datos, datos.referencia_externa, m => this.compras.solicitarPago(datos, m));
+    return this.registrarConInbox(evento, datos, datos.referencia_externa, m => this.compras.solicitarPago(datos, m));
   }
 
-  private async reembolso(evento: SobreEventoEntrante): Promise<never> {
+  private reembolso(evento: SobreEventoEntrante) {
     const datos = validarDatos(CrearOperacionDto, evento.datos);
     if (datos.id_reembolso == null || Object.hasOwn(evento.datos, 'id_cxc') || Object.hasOwn(evento.datos, 'id_cxp')) {
       throw new BadRequestException('El reembolso requiere exclusivamente id_reembolso como origen.');
     }
-    throw new ServiceUnavailableException({
-      statusCode: 503, codigo: 'REEMBOLSO_NO_HABILITADO', message: 'La integración de reembolsos requiere acordar la referencia y su idempotencia con Postventa.',
-    });
+    const solicitud = { ...datos, id_reembolso: datos.id_reembolso };
+    return this.registrarConInbox(evento, datos, String(datos.id_reembolso), m => this.finanzas.registrarReembolso(solicitud, m));
   }
 
-  private async registrarCompras<T>(evento: SobreEventoEntrante, datos: object, referencia: string,
+  private async registrarConInbox<T>(evento: SobreEventoEntrante, datos: object, referencia: string,
     aplicar: (m: EntityManager) => Promise<Resultado<T>>): Promise<Resultado<T>> {
     try {
       return await conErroresDb(this.logger, () => this.inbox.registrar({ ...evento, datos }, referencia, aplicar));

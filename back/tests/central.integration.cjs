@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { Client } = require('pg');
 const http = require('node:http');
+const { prepararPagoPostventa } = require('./postventa-qa.cjs');
 if (process.env.FINANZAS_TEST_ISOLATED !== '1' || process.env.DB_NAME !== 'erp_local' || !['db', '127.0.0.1'].includes(process.env.DB_HOST)) throw new Error('Esta suite solo admite PostgreSQL efímero.');
 const db = new Client({ host: process.env.DB_HOST, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME, port: Number(process.env.DB_PORT ?? 5432) });
 const base = `http://127.0.0.1:${process.env.PORT ?? 3000}/api/finanzas`;
@@ -21,9 +22,9 @@ async function invalidTransaction(sql) {
 test('Modelo central: migración, API e integridad PostgreSQL', async t => {
   await db.connect();
   try {
-    await t.test('preserva historial, saldo y nueve FK internas con las migraciones hasta la 11', async () => {
+    await t.test('preserva historial, saldo y diez FK internas con las migraciones hasta la 12', async () => {
       assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE'")).n, 12);
-      assert.equal((await scalar("SELECT count(*)::int n FROM pg_constraint WHERE connamespace='finanzas'::regnamespace AND contype='f'")).n, 9);
+      assert.equal((await scalar("SELECT count(*)::int n FROM pg_constraint WHERE connamespace='finanzas'::regnamespace AND contype='f'")).n, 10);
       assert.equal((await scalar('SELECT saldo_actual FROM finanzas.v_saldo_caja')).saldo_actual, '10030000.00');
       assert.equal((await scalar('SELECT count(*)::int n FROM finanzas.operacion_financiera')).n, 4);
       // 06 quitó terceros y cuotas de las seis tablas centrales. Las tablas de integración (08, 09)
@@ -60,8 +61,9 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
         { monto: 1 }, { monto: 1, id_cxc: Number(cxc.id_cxc), id_cxp: Number(cxp.id_cxp) },
         { monto: 0, id_cxc: Number(cxc.id_cxc) }, { monto: 1.001, id_cxc: Number(cxc.id_cxc) },
         { monto: 1, id_reembolso: 0 }, { monto: 1, id_nomina: 1, id_empleado: 1 },
-        { monto: 1, id_reembolso: 999999 }, { monto: 1, id_reembolso: 9001, tipo_operacion: 'reembolso' },
+        { monto: 1, id_reembolso: 9001, tipo_operacion: 'reembolso' },
       ]) await req('/operaciones', payload, 400);
+      await req('/operaciones', { monto: 1, id_reembolso: 999999 }, 404);
       await req('/operaciones', { monto: 101, id_cxc: Number(cxc.id_cxc) }, 409);
     });
     await t.test('aprobar ejecuta en una llamada; método obligatorio solo al ejecutar', async () => {
@@ -77,15 +79,17 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'aprobada' }, 409);
     });
     await t.test('rechazo exige motivo y no mueve caja', async () => {
+      await prepararPagoPostventa(base);
       const saldo = await req('/caja/saldo');
-      const op = await req('/operaciones', { id_reembolso: 9001, monto: 10 }, 201);
+      const op = await req('/operaciones', { id_reembolso: 9101, monto: 10 }, 201);
       await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'rechazada', observacion: ' ' }, 400);
       const rechazo = await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'rechazada', observacion: 'No corresponde' });
       assert.equal(rechazo.estado, 'rechazada'); assert.equal(rechazo.movimiento, null);
       assert.equal((await req('/caja/saldo')).saldo_actual, saldo.saldo_actual);
     });
     await t.test('caja insuficiente revierte autorización, movimiento y estado', async () => {
-      const op = await req('/operaciones', { id_reembolso: 9001, monto: 99999999, metodo_pago: 'efectivo' }, 201);
+      const cxpGrande = await req('/cuentas-pagar', { id_oc: 8004, monto_total: 99999999 }, 201);
+      const op = await req('/operaciones', { id_cxp: Number(cxpGrande.id_cxp), monto: 99999999, metodo_pago: 'efectivo' }, 201);
       await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'aprobada' }, 409);
       const pendiente = await req('/operaciones/' + op.id_operacion);
       assert.equal(pendiente.estado, 'pendiente'); assert.equal(pendiente.autorizacion, null); assert.equal(pendiente.movimiento, null);
@@ -99,7 +103,7 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       const cuenta = await req('/cuentas-pagar/' + cxp.id_cxp); assert.equal(cuenta.saldo_pendiente, '20.00');
     });
     await t.test('dos decisiones simultáneas de la misma operación no duplican movimiento', async () => {
-      const op = await req('/operaciones', { id_reembolso: 9002, monto: 1, metodo_pago: 'simulado' }, 201);
+      const op = await req('/operaciones', { id_reembolso: 9103, monto: 1, metodo_pago: 'simulado' }, 201);
       const send = () => fetch(base + '/operaciones/' + op.id_operacion + '/decision', { method: 'POST', headers: { ...autorizacion, 'Content-Type': 'application/json' }, body: '{"decision":"aprobada"}' });
       assert.deepEqual((await Promise.all([send(), send()])).map(r => r.status).sort(), [200, 409]);
       assert.equal((await scalar('SELECT count(*)::int n FROM finanzas.movimiento_financiero WHERE id_operacion=$1', [op.id_operacion])).n, 1);
@@ -110,7 +114,7 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'aprobada' }, 409);
       await db.query("UPDATE finanzas.cuenta_pagar SET estado='parcial' WHERE id_cxp=$1", [cxp.id_cxp]);
       await db.query('UPDATE finanzas.cuenta_financiera SET activa=false');
-      await req('/operaciones', { id_reembolso: 9001, monto: 1 }, 409);
+      await req('/operaciones', { id_reembolso: 9104, monto: 1 }, 409);
       await db.query('UPDATE finanzas.cuenta_financiera SET activa=true');
     });
     await t.test('SQL impide alterar históricos, falsificar saldos o movimientos', async () => {
@@ -305,7 +309,10 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       });
       await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
       const url = 'http://127.0.0.1:' + server.address().port;
-      const config = new ConfigService({ INTEGRATION_MODE: 'http', INTEGRATION_VENTA_ADAPTER: 'http-bridge', INTEGRATION_VENTA_URL: url });
+      const config = new ConfigService({
+        INTEGRATION_MODE: 'http', INTEGRATION_VENTA_ADAPTER: 'http-bridge', INTEGRATION_VENTA_URL: url,
+        INTEGRATION_REEMBOLSO_ADAPTER: 'pendiente',
+      });
       const service = new IntegracionExternaService(config, crearAdaptadoresReferencias(config));
       try {
         await orm.initialize();

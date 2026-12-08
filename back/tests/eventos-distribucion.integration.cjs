@@ -144,14 +144,6 @@ test('Distribución de eventos ERP con NestJS y PostgreSQL efímero', async t =>
     assert.deepEqual(await estado(), inicial);
   });
 
-  await t.test('Postventa valida el contenido y rechaza en forma explícita mientras falta el acuerdo', async () => {
-    const inicial = await estado();
-    const e = evento('postventa', 'reembolso.solicitado', { id_reembolso: 9001, monto: 3000 });
-    await esperar(comun, { ...e, datos: { ...e.datos, id_cxp: null } }, 400, 'FORMATO_INVALIDO');
-    await esperar(comun, e, 503, 'REEMBOLSO_NO_HABILITADO');
-    assert.deepEqual(await estado(), inicial);
-  });
-
   await t.test('el rollback al confirmar el Inbox revierte tarjeta, saldo y Outbox, y permite reintentar', async () => {
     const inicial = await estado();
     const e = cobro(7005, 'tarjeta', 'ERP-ROLLBACK-7405');
@@ -207,6 +199,7 @@ test('Distribución de eventos ERP con NestJS y PostgreSQL efímero', async t =>
     const { IntegracionExternaService } = require('../dist/Finanzas/v2/integracion-externa.service');
     const { crearAdaptadoresReferencias } = require('../dist/Finanzas/v2/integraciones/adaptadores');
     const { EventosLocalGuard } = require('../dist/Finanzas/v2/eventos/eventos-local.guard');
+    const { FinanzasV2Service } = require('../dist/Finanzas/v2/finanzas-v2.service');
     let consultas = 0;
     const puente = createServer((req, res) => {
       consultas++;
@@ -224,7 +217,7 @@ test('Distribución de eventos ERP con NestJS y PostgreSQL efímero', async t =>
       const externos = new IntegracionExternaService(config, crearAdaptadoresReferencias(config));
       const inbox = new EventoInboxService(orm);
       const distribuidor = new EventosDistribuidorService(new IntegracionEcommerceService(orm, externos, config, inbox),
-        new IntegracionComprasService(orm, externos), inbox, new EventosLocalGuard(config));
+        new IntegracionComprasService(orm, externos), inbox, new EventosLocalGuard(config), new FinanzasV2Service(orm, externos));
       const inicial = await estado();
       const emisor = { modo: 'servicio', id_servicio: 'principal-qa', fuentes: ['ecommerce'] };
       const error = (status, codigo) => e => e.getStatus() === status && e.getResponse().codigo === codigo;

@@ -281,11 +281,11 @@ Pendiente con E-commerce: correspondencia entre id_venta e id_pedido y endpoint 
 | Campo | Tipo | Obligatorio |
 |---|---|---|
 | id_reembolso | Integer | Sí |
-| monto | Number | Sí |
+| monto | Integer positivo en CLP | Sí |
 | metodo_pago | String | No |
 | descripcion | String | No |
 
-Finanzas valida la referencia externa y registra una operación pendiente. Una vez autorizada, genera un movimiento de egreso.
+Finanzas consulta la solicitud aprobada en Postventa, verifica el ingreso original y reserva saldo para una operación pendiente. Un reenvío equivalente devuelve `200` y la operación existente. La aprobación financiera vuelve a verificar el saldo antes de generar el egreso. [Contrato e idempotencia](CONTRATO_INTEGRACION_POSTVENTA.md)
 
 ### 7.2. Consultar reembolsos
 
@@ -305,7 +305,7 @@ El endpoint general `POST /api/finanzas/operaciones` admite tres orígenes:
 | Pago a proveedor | id_cxp | Egreso |
 | Reembolso | id_reembolso | Egreso |
 
-Cada solicitud debe contener exactamente uno de estos identificadores, un monto positivo con hasta dos decimales y, opcionalmente, método de pago y descripción.
+Cada solicitud debe contener exactamente uno de estos identificadores y un monto positivo. El reembolso requiere CLP enteros. Los cobros y pagos a proveedores admiten hasta dos decimales. El método y la descripción son opcionales al solicitar la operación.
 
 ### 8.1. Autorización de operaciones
 

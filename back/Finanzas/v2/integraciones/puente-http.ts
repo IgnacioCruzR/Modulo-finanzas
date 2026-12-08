@@ -1,10 +1,15 @@
 import { ServiceUnavailableException } from '@nestjs/common';
-import { AdaptadorReferencia, ResultadoReferencia } from './adaptador-referencia';
+import { AdaptadorReferencia, FalloReferencia, ResultadoReferencia } from './adaptador-referencia';
 
 export class PuenteHttp implements AdaptadorReferencia {
   constructor(private readonly base: string, private readonly timeoutMs: number) {}
 
   async consultar(id: string): Promise<ResultadoReferencia> {
+    const respuesta = await this.obtener(id);
+    return typeof respuesta === 'string' ? respuesta : respuesta.habilitada ? 'valida' : 'no_habilitada';
+  }
+
+  protected async obtener(id: string): Promise<(Record<string, unknown> & { id: string; habilitada: boolean }) | FalloReferencia> {
     const url = URL.parse(this.base);
     if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
       throw new ServiceUnavailableException('URL de integración inválida.');
@@ -40,6 +45,6 @@ export class PuenteHttp implements AdaptadorReferencia {
       || !('habilitada' in body) || typeof body.habilitada !== 'boolean') {
       throw new ServiceUnavailableException('Respuesta externa incompatible con el contrato.');
     }
-    return body.habilitada ? 'valida' : 'no_habilitada';
+    return body as Record<string, unknown> & { id: string; habilitada: boolean };
   }
 }

@@ -20,20 +20,20 @@ SCRUM-71 define el contrato JSON de los eventos que Finanzas recibe y publica. L
 | Entrada | `ecommerce` | `cobro.confirmado` | 1 | Implementado en `POST /api/finanzas/integracion/ecommerce/cobros`. `datos` es `CobroConfirmadoDatos`. |
 | Entrada | `compras` | `factura.validada` | 1 | Sobre propuesto. `datos` es `FacturaValidadaEntrada`, cuerpo plano del POST actual de facturas validadas. |
 | Entrada | `compras` | `pago.solicitado` | 1 | Sobre propuesto. `datos` es `SolicitudPagoEntrada`, cuerpo plano del POST actual de solicitudes de pago. |
-| Entrada | `postventa` | `reembolso.solicitado` | 1 | Sobre propuesto. `datos` es `ReembolsoSolicitadoDatos`, basado en la operación financiera de reembolso existente. |
+| Entrada | `postventa` | `reembolso.solicitado` | 1 | Operativo en local. `ReembolsoSolicitadoDatos` solicita una operación pendiente con cargo a un cobro original ejecutado. |
 | Salida | `finanzas` | `pago.solicitado` | 1 | Outbox implementado al registrar la operación. `datos.estado` es `pendiente`. |
 | Salida | `finanzas` | `pago.rechazado` | 1 | Outbox implementado al rechazar la operación. `datos.estado` es `rechazada`. |
 | Salida | `finanzas` | `pago.ejecutado` | 1 | Outbox implementado al ejecutar la operación. `datos.estado` es `ejecutada`. |
 
 En las tres salidas, `destinatario` depende del origen de la operación: cuenta por pagar → `compras`, cuenta por cobrar → `ventas`, reembolso → `postventa`. El contrato base es `NotificacionPago`. Los cobros de E-Commerce usan `NotificacionCobro` con `datos.cobro`. Desde la migración 10, los cobros creados directamente en Finanzas llevan `cobro: null`. Pueden existir eventos anteriores a esa migración sin el bloque. `NotificacionReembolso` precisa el destino y `referencias.id_reembolso` sobre el mismo contrato de salida. [Outbox](CONTRATO_INTEGRACION_COMPRAS.md#4-formato-de-notificación) · [Notificaciones de cobro](CONTRATO_INTEGRACION_ECOMMERCE.md#5-notificaciones-de-cobro)
 
-El receptor común de Finanzas procesa en entorno local los sobres de E-Commerce y Compras. Los POST históricos de Compras siguen recibiendo cuerpos planos. Postventa tiene un rechazo explícito mientras se acuerdan la referencia y su idempotencia. La adopción externa permanece pendiente. [Manejadores e idempotencia](../back/Finanzas/v2/README.md#receptor-común-de-eventos-erp)
+El receptor común de Finanzas procesa en entorno local los sobres de E-Commerce, Compras y Postventa. Los POST históricos de Compras y de operaciones financieras siguen recibiendo cuerpos planos. [Manejadores e idempotencia](../back/Finanzas/v2/README.md#receptor-común-de-eventos-erp)
 
 ## Versionado, idempotencia y trazabilidad
 
 - El consumidor selecciona el contrato por (`fuente`, `tipo`, `version`). Por ejemplo, `compras/pago.solicitado/1` propone solicitar un pago y `finanzas/pago.solicitado/1` comunica que una operación quedó registrada. El `destinatario` determina a quién se entrega la notificación.
 - Cada par (`fuente`, `tipo`) comienza en `1`. Los cambios incompatibles requieren una versión nueva, incluida la adición de campos en puntos de entrada que rechazan claves desconocidas. Los cambios opcionales dentro de la misma versión requieren confirmar que todos los consumidores afectados toleran esos campos. Las versiones pueden coexistir durante una migración acordada. Una combinación desconocida queda sin procesar hasta que tenga un contrato soportado. E-Commerce v1 responde `400 FORMATO_INVALIDO` para fuente, tipo o versión fuera de su contrato.
-- **Entradas.** La deduplicación de negocio conserva las claves de cada módulo. E-Commerce usa `datos.id_pago`. Compras usa `id_factura_compras` para facturas y `referencia_externa` dentro del módulo `compras` para solicitudes. Un reenvío equivalente según el contrato responde `200`, y reutilizar la clave con datos incompatibles responde `409`. Postventa propone deduplicar por `id_reembolso`, devolver el resultado de la operación existente en un reenvío equivalente y señalar conflicto si la misma clave llega con otros datos. La operación genérica actual carece de esa garantía.
+- **Entradas.** La deduplicación de negocio conserva las claves de cada módulo. E-Commerce usa `datos.id_pago`. Compras usa `id_factura_compras` para facturas y `referencia_externa` dentro del módulo `compras` para solicitudes. Postventa usa `id_reembolso` en ambas rutas. Un reenvío equivalente responde `200` con el estado vigente y reutilizar la clave con contenido incompatible responde `409`.
 - **Salidas.** El Outbox transaccional conserva `id_evento` al reintentar. El consumidor deduplica por ese UUID en push y pull. `secuencia` es una cadena `BIGINT` y sirve como cursor en `GET /api/finanzas/eventos?destinatario=<módulo>`. En push `Idempotency-Key` replica `id_evento` y, si se configura el secreto, `X-Finanzas-Firma` firma el cuerpo exacto. Un reintento push puede entregar un pendiente después de un resultado final. El consumidor conserva el estado final.
 - **Correlación.** `agregado.id` y `datos.id_operacion` identifican la operación de Finanzas. `datos.solicitud.referencia_externa` y `datos.referencias` enlazan los registros de negocio disponibles. E-Commerce guarda el UUID recibido y lo devuelve en `datos.cobro.id_evento_origen`. Los POST planos de Compras y reembolsos no reciben un UUID de origen. Los identificadores `BIGINT` y los importes `NUMERIC` de las salidas se serializan como cadenas.
 
@@ -155,7 +155,7 @@ Salida implementada para `compras`.
 
 ## Postventa y Finanzas
 
-Entrada propuesta. Postventa es dueño de `id_reembolso`. Los campos de `datos` corresponden al cuerpo plano de reembolso que acepta `POST /api/finanzas/operaciones`. El flujo actual valida la referencia al crear la operación y al aprobarla, mediante el adaptador `reembolso` (`INTEGRATION_REEMBOLSO_*`). La creación registra una operación pendiente. La decisión financiera existente determina si se ejecuta el egreso. [Operaciones de reembolso](endpoints.md#7-integración-con-postventa--grupo-8) · [Adaptadores](../back/Finanzas/v2/README.md#validación-externa)
+Postventa emite `id_reembolso` y publica la aprobación comercial en su API. La ruta común y `POST /api/finanzas/operaciones` comparten la verificación del cobro original, la reserva de saldo y la deduplicación. La creación registra una operación pendiente. Finanzas verifica nuevamente la elegibilidad y el saldo al autorizar el egreso. [Contrato confirmado con Postventa](CONTRATO_INTEGRACION_POSTVENTA.md)
 
 ```json
 {
@@ -164,11 +164,11 @@ Entrada propuesta. Postventa es dueño de `id_reembolso`. Los campos de `datos` 
   "version": 1,
   "fecha": "2026-11-21T14:00:00Z",
   "fuente": "postventa",
-  "datos": { "id_reembolso": 9001, "monto": 15990, "descripcion": "Devolución de producto" }
+  "datos": { "id_reembolso": 9001, "monto": 25000, "descripcion": "Devolución de producto" }
 }
 ```
 
-Salida implementada para `postventa`, con el identificador de reembolso en `datos.referencias`. Una operación creada mediante el endpoint general puede devolver `solicitud: null`.
+Salida implementada para `postventa`, con el identificador de reembolso en `datos.referencias`. Los reembolsos nuevos creados por estas dos rutas incluyen la solicitud asociada.
 
 ```json
 {
@@ -181,9 +181,13 @@ Salida implementada para `postventa`, con el identificador de reembolso en `dato
   "destinatario": "postventa",
   "agregado": { "tipo": "operacion_financiera", "id": "43" },
   "datos": {
-    "id_operacion": "43", "estado": "pendiente", "origen": "reembolso", "monto": "15990.00",
+    "id_operacion": "43", "estado": "pendiente", "origen": "reembolso", "monto": "25000.00",
     "moneda": "CLP", "metodo_pago": null, "descripcion": "Devolución de producto",
-    "fecha_solicitud": "2026-11-21T14:01:00Z", "fecha_ejecucion": null, "solicitud": null,
+    "fecha_solicitud": "2026-11-21T14:01:00Z", "fecha_ejecucion": null,
+    "solicitud": {
+      "id_solicitud": "43", "modulo_origen": "postventa", "referencia_externa": "9001",
+      "id_solicitante": null, "fecha_registro": "2026-11-21T14:01:00Z"
+    },
     "referencias": { "id_reembolso": "9001" }, "obligacion": null, "autorizacion": null, "movimiento": null
   }
 }
@@ -195,7 +199,7 @@ Salida implementada para `postventa`, con el identificador de reembolso en `dato
 |---|---|
 | E-Commerce y Ventas | Definir quién emite `id_venta`, su relación con `id_pedido`, cuándo la venta admite cobro y el endpoint externo de validación. |
 | Compras | Confirmar la adopción de los sobres propuestos y el contrato externo de validación de OC. |
-| Postventa | Acordar el evento y la política de reenvíos, la consulta por `id_reembolso` y el significado de un reembolso habilitado para Finanzas. El puente existente espera `GET {INTEGRATION_REEMBOLSO_URL}/{id_reembolso}` con `id` como cadena y `habilitada` booleano. |
+| Postventa | Confirmar cómo verificar una solicitud por caso. La respuesta acordada permite garantizar una operación por `id_reembolso`. Acordar la activación y el consumo de notificaciones con identidad de servicio. |
 | RRHH y módulos emisores | Acordar identidad y permisos entre servicios. El receptor actual exige JWT de usuario administrador y entorno local. `ECOMMERCE_AUTORIZADOR_ID` identifica al autorizador financiero de tarjeta. La firma de salida del Outbox es independiente del guard de entrada. |
 
 [Contratos externos observados](MODELO_CENTRAL.md#contratos-observados-y-pendientes) · [Guard local](../back/Finanzas/v2/eventos/eventos-local.guard.ts)

@@ -11,15 +11,16 @@ El sobre `EventoErp` contiene `id_evento` (UUID), `fuente`, `tipo`, `version` (e
 | `ecommerce/cobro.confirmado` | 1 | `datos.id_pago` | Operativo en local. Tarjeta registra el ingreso con el autorizador de sistema. Transferencia queda pendiente de una decisión financiera. |
 | `compras/factura.validada` | 1 | `datos.id_factura_compras` | Operativo en local. Registra la factura y la vincula con una cuenta por pagar. |
 | `compras/pago.solicitado` | 1 | `datos.referencia_externa` en Compras | Operativo en local. Crea una operación pendiente de decisión financiera. |
-| `postventa/reembolso.solicitado` | 1 | `datos.id_reembolso`, deduplicación propuesta | Valida la estructura. Responde `503 REEMBOLSO_NO_HABILITADO` mientras se acuerdan la referencia, su elegibilidad y la idempotencia frente al flujo histórico. |
+| `postventa/reembolso.solicitado` | 1 | `datos.id_reembolso` | Operativo en local. Verifica la aprobación y el ingreso original y reserva saldo para una operación pendiente. Comparte idempotencia con `POST /api/finanzas/operaciones`. |
 
 Finanzas emite `finanzas/pago.solicitado/1`, `finanzas/pago.rechazado/1` y `finanzas/pago.ejecutado/1` por el Outbox. Sus destinatarios son `compras`, `ventas` y `postventa`, según el origen de la operación. [Contratos y ejemplos completos de salida](CONTRATO_EVENTOS_ERP.md#catálogo)
 
 ## Preparación local
 
-1. Usar el PostgreSQL local del complemento `compose.local.yaml` o un clúster efímero independiente. Una base limpia aplica `01`, `02`, `04`, `06`, `08`, `09`, `10` y `11`, en ese orden. En una base local que ya tiene la 10, basta aplicar la 11. [Arranque y migración local](../database/local/USO_LOCAL.md)
+1. Usar el PostgreSQL local del complemento `compose.local.yaml` o un clúster efímero independiente. Una base limpia aplica `01`, `02`, `04`, `06`, `08`, `09`, `10`, `11` y `12`, en ese orden. En una base local existente, aplicar las migraciones incrementales pendientes. [Arranque y migración local](../database/local/USO_LOCAL.md)
 2. Para los ejemplos, configurar la API con `APP_ENV=local` o `test`, `DB_NAME=erp_local`, `DB_HOST` local autorizado, `MOCK_AUTH_ENABLED=true`, `INTEGRATION_MODE=local-fixtures` y `ECOMMERCE_AUTORIZADOR_ID=1`. Con Compose usar `DB_HOST=postgres`. Con PostgreSQL nativo, `127.0.0.1` y el puerto local seleccionado. Mantener las credenciales en la configuración local excluida de Git. [Entorno y validadores externos](../back/Finanzas/v2/README.md#entorno)
 3. Ejecutar los ejemplos sobre una base local limpia antes de cargar seeders. Los IDs de ejemplo son fixtures. Si ya hay operaciones locales, usar referencias nuevas y verificar que la venta o la OC elegidas estén disponibles.
+4. Para el ejemplo de reembolso, configurar `INTEGRATION_REEMBOLSO_ADAPTER=http-bridge` e `INTEGRATION_REEMBOLSO_URL` con la ruta base `/api/postventa/reembolsos` de un servidor local que reproduzca el contrato. Para esta secuencia, el simulador debe responder con `id=9001`, `habilitada=true`, `estado=aprobado`, `id_venta=7003`, `id_pedido=97003`, `id_pago=GUIA-TARJETA-7003` y `monto=25000`, además de moneda, motivo y fecha. [Respuesta JSON completa y configuración](CONTRATO_INTEGRACION_POSTVENTA.md)
 
 La ruta requiere un JWT de usuario con rol `ADMIN` y un entorno local explícitamente autorizado. Finanzas obtiene el contexto de prueba del servidor. En producción el contexto deberá provenir de una credencial de servicio verificada y limitar las fuentes que ese principal puede representar. La autorización financiera de tarjetas se resuelve con el usuario de sistema de Finanzas. Las transferencias y solicitudes de proveedor siguen su proceso de decisión financiera. [SCRUM-43](https://finanzaslego.atlassian.net/browse/SCRUM-43)
 
@@ -40,6 +41,7 @@ curl.exe -i -H $cabecera -H 'Content-Type: application/json' --data-binary '@fac
 curl.exe -i -H $cabecera -H 'Content-Type: application/json' --data-binary '@pago.json' "$apiFinanzas/integracion/eventos"
 curl.exe -i -H $cabecera -H 'Content-Type: application/json' --data-binary '@reembolso.json' "$apiFinanzas/integracion/eventos"
 curl.exe -i -H $cabecera "$apiFinanzas/eventos?destinatario=compras&desde_secuencia=0&limite=100"
+curl.exe -i -H $cabecera "$apiFinanzas/eventos?destinatario=postventa&desde_secuencia=0&limite=100"
 ```
 
 ### E-Commerce
@@ -143,7 +145,7 @@ Primero enviar la factura validada. Después pedir el pago de una factura regist
 
 ### Postventa
 
-El ejemplo reproduce el rechazo controlado. Postventa debe acordar el evento, una consulta por `id_reembolso` y las reglas de elegibilidad e idempotencia antes de usar el receptor para crear reembolsos. El servicio general de operaciones conserva su flujo actual. [Contrato propuesto](CONTRATO_EVENTOS_ERP.md#postventa-y-finanzas)
+Enviar el evento después de confirmar el cobro de tarjeta del ejemplo. La primera recepción crea una operación pendiente, reserva 25000 CLP y registra `finanzas/pago.solicitado` para Postventa. El reenvío equivalente devuelve la operación existente. Solo una decisión financiera aprobada genera un egreso. [Contrato confirmado con Postventa](CONTRATO_INTEGRACION_POSTVENTA.md)
 
 `reembolso.json`
 
@@ -156,7 +158,7 @@ El ejemplo reproduce el rechazo controlado. Postventa debe acordar el evento, un
   "fecha": "2026-11-21T14:00:00Z",
   "datos": {
     "id_reembolso": 9001,
-    "monto": 15990,
+    "monto": 25000,
     "descripcion": "Devolución de producto"
   }
 }
@@ -169,17 +171,9 @@ El ejemplo reproduce el rechazo controlado. Postventa debe acordar el evento, un
 | `201`, `200` | `{ "id_evento": "<UUID>", "resultado": { … } }`. Es una creación confirmada o un reenvío equivalente, respectivamente. El estado financiero se lee en `resultado`. | Guardar UUID, referencia de negocio y resultado. |
 | `400`, `404`, `409` | Formato inválido, combinación no soportada, referencia no encontrada o conflicto. `ID_EVENTO_REUTILIZADO` indica que el UUID se recibió con contenido incompatible. E-Commerce conserva sus códigos específicos. | Corregir el envío o conciliar el conflicto antes de reenviar. |
 | `401`, `403`, `413`, `415` | Token ausente o inválido, acceso no autorizado, cuerpo demasiado grande o medio incompatible. | Revisar sesión, permisos y formato. |
-| `408`, `429`, `5xx` o fallo de red | Puede haber indisponibilidad temporal o un resultado incierto. `REEMBOLSO_NO_HABILITADO` e `INBOX_NO_DISPONIBLE` requieren resolver la configuración o dependencia. | Reintentar únicamente fallos transitorios, con el mismo cuerpo. |
+| `408`, `429`, `5xx` o fallo de red | Puede haber indisponibilidad temporal o un resultado incierto. `REEMBOLSO_NO_VERIFICABLE` indica que Finanzas no pudo verificar la solicitud. `INBOX_NO_DISPONIBLE` requiere revisar la instalación. | Reintentar únicamente fallos transitorios, con el mismo cuerpo. |
 
-Ejemplo de respuesta de Postventa con `503`.
-
-```json
-{
-  "statusCode": 503,
-  "codigo": "REEMBOLSO_NO_HABILITADO",
-  "message": "La integración de reembolsos requiere acordar la referencia y su idempotencia con Postventa."
-}
-```
+Para Postventa, revisar también los errores de elegibilidad, referencias, integridad del historial y saldo. [Códigos de respuesta](CONTRATO_INTEGRACION_POSTVENTA.md#respuestas)
 
 El emisor conserva `id_evento`, `fecha` y `datos` al reintentar. Aplica espera exponencial con dispersión, limita los intentos y respeta `Retry-After` cuando se informa. Ante un timeout, un reenvío equivalente puede recuperar una operación ya confirmada. El Inbox verifica la huella por fuente y UUID y las claves de negocio protegen frente a un UUID nuevo para una operación existente. Los reintentos agotados requieren conciliación. [Política de transporte](ADR_TRANSPORTE_EVENTOS_ERP.md#respuestas-y-política-de-reintentos-del-emisor)
 
@@ -197,4 +191,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-ModeloCentr
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-FormularioPago.ps1
 ```
 
-El primer comando compila TypeScript y ejecuta la cobertura sin PostgreSQL. `Test-ModeloCentral.ps1` prepara instancias efímeras, ejecuta el modelo central, la distribución con emisores simulados, las migraciones y las regresiones de historial. `Test-FormularioPago.ps1` prueba el cliente de pagos contra su propia instancia efímera. La [auditoría final](AUDITORIA_US13.md#verificación-final) registra los comandos y el entorno alternativo usado para verificar la fase.
+El primer comando compila TypeScript y ejecuta la cobertura sin PostgreSQL. `Test-ModeloCentral.ps1` prepara instancias efímeras, ejecuta el modelo central, la distribución y los reembolsos con un servidor HTTP de Postventa simulado, las migraciones y las regresiones de historial. `Test-FormularioPago.ps1` prueba el cliente de pagos contra su propia instancia efímera. [Verificación de Postventa](AUDITORIA_US13.md#integración-de-postventa)

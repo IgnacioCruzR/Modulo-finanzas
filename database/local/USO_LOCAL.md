@@ -83,7 +83,7 @@ Reconstruir e iniciar los tres servicios cuando la migración haya confirmado.
 No repetir 06 sobre una base ya migrada. Detalles y bloqueos en
 [MODELO_CENTRAL.md](../../docs/MODELO_CENTRAL.md).
 
-Una instalación nueva con `compose.local.yaml` aplica 01, 02, 04, 06, 08, 09, 10 y 11 automáticamente.
+Una instalación nueva con `compose.local.yaml` aplica 01, 02, 04, 06, 08, 09, 10, 11 y 12 automáticamente.
 
 Para habilitar el receptor común en una base local existente, aplicar la migración 11 después de la 10:
 
@@ -92,6 +92,14 @@ Get-Content -Raw -Encoding utf8 database/local/sql/11_evento_inbox.sql | docker 
 ```
 
 La reversa `11_evento_inbox.down.sql` elimina el Inbox vacío. PostgreSQL rechaza la reversa cuando hay recepciones confirmadas para conservar su historial de idempotencia. [Receptor común](../../back/Finanzas/v2/README.md#receptor-común-de-eventos-erp)
+
+Después de la 11, aplicar la migración 12 para vincular los reembolsos a sus cobros originales.
+
+```powershell
+Get-Content -Raw -Encoding utf8 database/local/sql/12_reembolsos_postventa.sql | docker compose -f compose.yaml -f compose.local.yaml exec -T postgres psql -U erp_user -d erp_local -v ON_ERROR_STOP=1
+```
+
+Conciliar los `id_reembolso` duplicados antes de migrar. Conciliar también los reembolsos pendientes o ejecutados sin cobro vinculado antes de abrir nuevas reservas o aprobar egresos. La reversa requiere un historial de vínculos vacío. [Contrato de Postventa](../../docs/CONTRATO_INTEGRACION_POSTVENTA.md#límites-conocidos)
 
 ## Datos de desarrollo
 ```powershell

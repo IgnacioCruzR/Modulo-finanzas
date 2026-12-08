@@ -1,11 +1,15 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { esEntornoLocal } from '../entorno-local';
+import type { ReembolsoPostventa } from '../contratos/integracion-postventa.contrato';
 import { AdaptadorReferencia, RecursoExterno } from './adaptador-referencia';
 import { PuenteHttp } from './puente-http';
+import { PuenteReembolso } from './puente-reembolso';
 
 export const ADAPTADORES_REFERENCIAS = Symbol('ADAPTADORES_REFERENCIAS');
-export type AdaptadoresReferencias = Readonly<Record<RecursoExterno, AdaptadorReferencia>>;
+export type AdaptadoresReferencias = Readonly<Record<Exclude<RecursoExterno, 'reembolso'>, AdaptadorReferencia> & {
+  reembolso: AdaptadorReferencia<ReembolsoPostventa>;
+}>;
 
 function idsDesde(inicio: number, cantidad: number): string[] {
   return Array.from({ length: cantidad }, (_, i) => String(inicio + i));
@@ -22,10 +26,11 @@ export function modoIntegracion(config: ConfigService): string {
   return config.get<string>('INTEGRATION_MODE') ?? 'http';
 }
 
-function configurarAdaptador(config: ConfigService, fuente: typeof FUENTES[RecursoExterno]): AdaptadorReferencia {
+function configurarAdaptador<T = never>(config: ConfigService, fuente: typeof FUENTES[RecursoExterno],
+  Puente: new (url: string, timeout: number) => AdaptadorReferencia<T> = PuenteHttp): AdaptadorReferencia<T> {
   const modo = modoIntegracion(config);
   const seleccionado = config.get<string>(`${fuente.clave}_ADAPTER`) || (modo === 'local-fixtures' ? 'fixture' : 'pendiente');
-  const noDisponible = (motivo: string): AdaptadorReferencia => ({
+  const noDisponible = (motivo: string): AdaptadorReferencia<T> => ({
     async consultar() { throw new ServiceUnavailableException(`${fuente.modulo}: ${motivo}`); },
   });
 
@@ -40,7 +45,7 @@ function configurarAdaptador(config: ConfigService, fuente: typeof FUENTES[Recur
     const timeout = Number(config.get('INTEGRATION_TIMEOUT_MS') ?? 5000);
     if (!url) return noDisponible('falta la URL del puente HTTP.');
     if (!Number.isInteger(timeout) || timeout < 1 || timeout > 30000) return noDisponible('tiempo de espera inválido.');
-    return new PuenteHttp(url, timeout);
+    return new Puente(url, timeout);
   }
   return noDisponible('contrato de validación pendiente o adaptador sin configurar.');
 }
@@ -49,7 +54,7 @@ export function crearAdaptadoresReferencias(config: ConfigService): AdaptadoresR
   return {
     venta: configurarAdaptador(config, FUENTES.venta),
     orden_compra: configurarAdaptador(config, FUENTES.orden_compra),
-    reembolso: configurarAdaptador(config, FUENTES.reembolso),
+    reembolso: configurarAdaptador(config, FUENTES.reembolso, PuenteReembolso),
     usuario: configurarAdaptador(config, FUENTES.usuario),
   };
 }

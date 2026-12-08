@@ -4,6 +4,8 @@
 
 SCRUM-72 entrega la decisión documentada. La implementación y la habilitación del receptor común corresponden a trabajo posterior. [SCRUM-72](https://finanzaslego.atlassian.net/browse/SCRUM-72) · [Contrato de eventos ERP (SCRUM-71)](CONTRATO_EVENTOS_ERP.md)
 
+El receptor común ya está implementado en local. Para la idempotencia compartida, el endpoint de consulta confirmado y las dependencias vigentes de Postventa, consultar su contrato. [Contrato de Postventa](CONTRATO_INTEGRACION_POSTVENTA.md)
+
 ## Infraestructura al redactar el ADR
 
 | Superficie | Implementado en la rama `eventos` |
