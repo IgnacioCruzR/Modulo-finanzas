@@ -16,6 +16,7 @@ export class AuthService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
+    await this.users.query('CREATE SCHEMA IF NOT EXISTS finanzas');
     await this.users.query(`
       CREATE TABLE IF NOT EXISTS finanzas.usuario_seguridad (
         id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
