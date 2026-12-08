@@ -7,7 +7,8 @@ Aprobar ejecuta en una transacción; sin cuotas ni nóminas. Los modelos siguien
 
 El contenido siguiente se conserva para el trabajo previo del equipo. Sus
 entidades y rutas no se registran en la API v2 y su Compose no se usa con la base
-actual. No ejecutar sus scripts de creación sobre la base v2.
+actual. Para arrancar Finanzas usa el Compose de la raíz. [Guía de Docker Compose](../database/local/USO_LOCAL.md#base-compartida-del-profesor-neon)
+No ejecutar los scripts de creación históricos sobre la base v2.
 
 
 ## 1. Requisitos
@@ -35,7 +36,6 @@ back/
 ├── main.ts                    # Arranque: CORS y validación global
 ├── app.module.ts              # Módulo raíz y conexión TypeORM a PostgreSQL
 ├── Dockerfile                     # Imagen de la API
-├── docker-compose.yml             # API + PostgreSQL
 └── README.md
 ```
 
@@ -61,10 +61,6 @@ Sirve para desarrollar con recarga automática o para conectarse a la **base de 
    # o bien:
    npm run build && npm run start:prod
    ```
-
-```bash
-docker compose up -d db
-```
 
 ```env
 DB_HOST=localhost

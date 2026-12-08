@@ -20,10 +20,8 @@ las operaciones de caja usan la demostración en `localStorage`. Se retiraron
 nuestro formulario conectado, el cliente compartido y las pruebas automatizadas
 para que el equipo implemente esas tareas. Los archivos originales se conservan.
 
-Docker continúa disponible: desde la raíz, `docker compose up -d --wait` y abrir
-http://localhost:8080. Para reconstruir con la CA local de este equipo:
-`docker compose -f compose.yaml -f compose.ca.yaml build` y luego
-`docker compose up -d --no-build --wait`.
+Para usar Docker, completa el `.env` con la conexión externa y ejecuta desde la raíz
+`docker compose up -d --build --wait`. Abre http://localhost:8080. [Guía de arranque](../database/local/USO_LOCAL.md)
 
 La API NestJS activa permite consultar cuentas por cobrar y procesar pagos en
 tres pasos: crear una solicitud, aprobarla o rechazarla y ejecutarla. El frontend

@@ -1,3 +1,4 @@
+# API y frontend conectados al PostgreSQL externo configurado en .env.
 name: finanzas-local
 
 services:
@@ -5,18 +6,26 @@ services:
     build: ./back
     restart: unless-stopped
     environment:
-      DB_HOST: ${DB_HOST}
+      API_HOST: 0.0.0.0
+      PORT: 3000
+
+      # Conexión a PostgreSQL.
+      DB_HOST: ${DB_HOST:?Configura DB_HOST en .env}
       DB_PORT: ${DB_PORT:-5432}
-      DB_NAME: ${DB_NAME}
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME:?Configura DB_NAME en .env}
+      DB_USER: ${DB_USER:?Configura DB_USER en .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Configura DB_PASSWORD en .env}
       DB_SCHEMA: ${DB_SCHEMA:-finanzas}
-      DB_SSL: ${DB_SSL}
-      APP_ENV: ${APP_ENV:-local}
-      MOCK_AUTH_ENABLED: ${MOCK_AUTH_ENABLED:-true}
-      JWT_SECRET: ${JWT_SECRET:-desarrollo-finanzas-cambiar-clave}
+      DB_SSL: ${DB_SSL:-true}
+
+      # Entorno e identidad.
+      APP_ENV: ${APP_ENV:-production}
+      MOCK_AUTH_ENABLED: ${MOCK_AUTH_ENABLED:-false}
+      JWT_SECRET: ${JWT_SECRET:?Configura JWT_SECRET en .env}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
-      INTEGRATION_MODE: ${INTEGRATION_MODE:-local-fixtures}
+
+      # Integraciones y autorización de cobros con tarjeta.
+      INTEGRATION_MODE: ${INTEGRATION_MODE:-http}
       INTEGRATION_TIMEOUT_MS: ${INTEGRATION_TIMEOUT_MS:-5000}
       INTEGRATION_VENTA_ADAPTER: ${INTEGRATION_VENTA_ADAPTER:-}
       INTEGRATION_ORDEN_COMPRA_ADAPTER: ${INTEGRATION_ORDEN_COMPRA_ADAPTER:-}
@@ -26,6 +35,9 @@ services:
       INTEGRATION_ORDEN_COMPRA_URL: ${INTEGRATION_ORDEN_COMPRA_URL:-}
       INTEGRATION_REEMBOLSO_URL: ${INTEGRATION_REEMBOLSO_URL:-}
       INTEGRATION_USUARIO_URL: ${INTEGRATION_USUARIO_URL:-}
+      ECOMMERCE_AUTORIZADOR_ID: ${ECOMMERCE_AUTORIZADOR_ID:-}
+
+      # Entrega de notificaciones.
       OUTBOX_PUBLICADOR_ENABLED: ${OUTBOX_PUBLICADOR_ENABLED:-false}
       OUTBOX_INTERVALO_MS: ${OUTBOX_INTERVALO_MS:-5000}
       OUTBOX_LOTE: ${OUTBOX_LOTE:-20}
@@ -36,8 +48,6 @@ services:
       OUTBOX_VENTAS_URL: ${OUTBOX_VENTAS_URL:-}
       OUTBOX_POSTVENTA_URL: ${OUTBOX_POSTVENTA_URL:-}
       OUTBOX_SECRETO: ${OUTBOX_SECRETO:-}
-      API_HOST: 0.0.0.0
-      PORT: 3000
     ports:
       - "127.0.0.1:3000:3000"
     healthcheck:

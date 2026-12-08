@@ -232,7 +232,7 @@ Variables: `OUTBOX_PUBLICADOR_ENABLED`, `OUTBOX_INTERVALO_MS` (5000), `OUTBOX_LO
 
 Base existente (respaldar antes, como indica [USO_LOCAL](../database/local/USO_LOCAL.md)):
 ```powershell
-Get-Content -Raw database/local/sql/08_integracion_compras.sql | docker compose -f compose.yaml -f compose.local.yaml exec -T postgres psql -U erp_user -d erp_local -v ON_ERROR_STOP=1
+Get-Content -Raw database/local/sql/08_integracion_compras.sql | docker exec -i finanzas-postgres-local psql -U erp_user -d erp_local -v ON_ERROR_STOP=1
 ```
 Una instalación nueva aplica 01 → 02 → 04 → 06 → 08 automáticamente. `/salud` informa
 `integracion_compras: "activa"` o `"migracion-08-pendiente"`.

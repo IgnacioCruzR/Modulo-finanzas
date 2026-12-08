@@ -304,7 +304,7 @@ Aditiva y transaccional, con la misma estructura que la 08:
 
 Base existente (respaldar antes, como indica [USO_LOCAL](../database/local/USO_LOCAL.md)):
 ```powershell
-Get-Content -Raw database/local/sql/09_integracion_ecommerce.sql | docker compose -f compose.yaml -f compose.local.yaml exec -T postgres psql -U erp_user -d erp_local -v ON_ERROR_STOP=1
+Get-Content -Raw database/local/sql/09_integracion_ecommerce.sql | docker exec -i finanzas-postgres-local psql -U erp_user -d erp_local -v ON_ERROR_STOP=1
 ```
 ### Migración 10: errores y notificaciones
 [`database/local/sql/10_notificaciones_cobro.sql`](../database/local/sql/10_notificaciones_cobro.sql).
