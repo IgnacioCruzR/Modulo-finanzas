@@ -5,7 +5,9 @@ if (!process.env.FINANZAS_TEST_API?.startsWith('http://finanzas-qa-api-')) throw
 const calls = [];
 global.fetch = (url, init) => {
   calls.push(String(url));
-  return nativeFetch(new URL(url, process.env.FINANZAS_TEST_API), init);
+  return nativeFetch(new URL(url, process.env.FINANZAS_TEST_API), {
+    ...init, headers: { ...init?.headers, Authorization: `Bearer ${process.env.FINANZAS_TEST_TOKEN}` },
+  });
 };
 const client = require('/tmp/cash-client.cjs');
 test('cliente React -> NestJS -> PostgreSQL: crear, aprobar y consultar sin llamada de ejecución', async () => {

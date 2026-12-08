@@ -1,7 +1,9 @@
 import { Body, Controller, Headers, Post, Res, UnsupportedMediaTypeException, UseGuards } from '@nestjs/common';
-import { MockAdminGuard } from '../mock-admin.guard';
+import { Roles } from '../../../auth/roles.decorator';
+import { Role } from '../../../auth/roles.enum';
 import { validarSobreEvento } from './eventos.dto';
 import { RUTA_RECEPCION_EVENTOS } from './eventos-http';
+import { EventosLocalGuard } from './eventos-local.guard';
 import { EventosService } from './eventos.service';
 
 interface RespuestaHttp { status(code: number): unknown }
@@ -9,7 +11,8 @@ interface RespuestaHttp { status(code: number): unknown }
 const JSON_UTF8 = /^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/i;
 
 @Controller(RUTA_RECEPCION_EVENTOS)
-@UseGuards(MockAdminGuard)
+@Roles(Role.ADMIN)
+@UseGuards(EventosLocalGuard)
 export class EventosController {
   constructor(private readonly eventos: EventosService) {}
 

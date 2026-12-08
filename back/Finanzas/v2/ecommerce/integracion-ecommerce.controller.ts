@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Param, Post, Query, Res, UseFilters, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Res, UseFilters } from '@nestjs/common';
+import { Role } from '../../../auth/roles.enum';
+import { Roles } from '../../../auth/roles.decorator';
 import type { Resultado } from '../compras/integracion-compras.service';
-import { MockAdminGuard } from '../mock-admin.guard';
 import { EventoCobroConfirmadoDto, FiltrosCobroDto } from './ecommerce.dto';
 import { ErroresCobroFilter } from './errores-cobro';
 import { IntegracionEcommerceService } from './integracion-ecommerce.service';
@@ -17,7 +18,7 @@ function responder<T>(res: RespuestaHttp, r: Resultado<T>): T {
 // La decisión sobre transferencias usa POST /operaciones/:id/decision (FinanzasV2Controller).
 // ErroresCobroFilter: todo error de estas rutas (incluidos guard y ValidationPipe) lleva `codigo`.
 @Controller('api/finanzas')
-@UseGuards(MockAdminGuard)
+@Roles(Role.ADMIN)
 @UseFilters(ErroresCobroFilter)
 export class IntegracionEcommerceController {
   constructor(private readonly ecommerce: IntegracionEcommerceService) {}

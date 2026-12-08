@@ -2,7 +2,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 if (!process.env.FINANZAS_TEST_API?.startsWith('http://finanzas-qa-api-')) throw new Error('Solo se admite la API efímera.');
 const nativeFetch = global.fetch;
-global.fetch = (url, init) => nativeFetch(new URL(url, process.env.FINANZAS_TEST_API), init);
+global.fetch = (url, init) => nativeFetch(new URL(url, process.env.FINANZAS_TEST_API), {
+  ...init, headers: { ...init?.headers, Authorization: `Bearer ${process.env.FINANZAS_TEST_TOKEN}` },
+});
 const { listCashMovements } = require('/tmp/cash-client.cjs');
 
 test('el cliente del historial recibe las diez operaciones recuperadas', async () => {

@@ -28,7 +28,7 @@ PostgreSQL: localhost:15433, base `erp_local`, usuario `erp_user`.
 Para una base existente aplicar primero la migración descrita en la guía local.
 No borrar el volumen para actualizar.
 
-Administrador 1 e integración mediante fixtures son exclusivos del entorno local.
+La API usa JWT y roles de usuario. El receptor común de eventos y los fixtures se habilitan en el entorno local autorizado.
 La base del profesor no está conectada. Dashboard, reportes y configuración
 conservan sus demostraciones; Gestión de caja usa la API y PostgreSQL.
 

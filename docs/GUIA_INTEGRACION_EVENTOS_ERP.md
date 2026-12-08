@@ -21,20 +21,25 @@ Finanzas emite `finanzas/pago.solicitado/1`, `finanzas/pago.rechazado/1` y `fina
 2. Para los ejemplos, configurar la API con `APP_ENV=local` o `test`, `DB_NAME=erp_local`, `DB_HOST` local autorizado, `MOCK_AUTH_ENABLED=true`, `INTEGRATION_MODE=local-fixtures` y `ECOMMERCE_AUTORIZADOR_ID=1`. Con Compose usar `DB_HOST=postgres`. Con PostgreSQL nativo, `127.0.0.1` y el puerto local seleccionado. Mantener las credenciales en la configuración local excluida de Git. [Entorno y validadores externos](../back/Finanzas/v2/README.md#entorno)
 3. Ejecutar los ejemplos sobre una base local limpia antes de cargar seeders. Los IDs de ejemplo son fixtures. Si ya hay operaciones locales, usar referencias nuevas y verificar que la venta o la OC elegidas estén disponibles.
 
-La ruta propuesta para producción todavía requiere SCRUM-43. Hoy `MockAdminGuard` permite solo el entorno local explícitamente autorizado. Finanzas obtiene el contexto de prueba del servidor. En producción el contexto deberá provenir de una credencial de servicio verificada y limitar las fuentes que ese principal puede representar. La autorización financiera de tarjetas se resuelve con el usuario de sistema de Finanzas. Las transferencias y solicitudes de proveedor siguen su proceso de decisión financiera. [SCRUM-43](https://finanzaslego.atlassian.net/browse/SCRUM-43)
+La ruta requiere un JWT de usuario con rol `ADMIN` y un entorno local explícitamente autorizado. Finanzas obtiene el contexto de prueba del servidor. En producción el contexto deberá provenir de una credencial de servicio verificada y limitar las fuentes que ese principal puede representar. La autorización financiera de tarjetas se resuelve con el usuario de sistema de Finanzas. Las transferencias y solicitudes de proveedor siguen su proceso de decisión financiera. [SCRUM-43](https://finanzaslego.atlassian.net/browse/SCRUM-43)
 
 ## Envío HTTP con emisores simulados
 
 Guardar los bloques JSON en los archivos indicados y enviarlos a `POST /api/finanzas/integracion/eventos` con `Content-Type: application/json`. Usar el mismo archivo para repetir un envío. Estos ejemplos y las suites automatizadas usan fixtures locales y un puente HTTP de prueba.
 
 ```powershell
-$apiFinanzas = 'http://127.0.0.1:3000/api/finanzas'
-curl.exe -i -H 'Content-Type: application/json' --data-binary '@cobro-tarjeta.json' "$apiFinanzas/integracion/eventos"
-curl.exe -i -H 'Content-Type: application/json' --data-binary '@cobro-transferencia.json' "$apiFinanzas/integracion/eventos"
-curl.exe -i -H 'Content-Type: application/json' --data-binary '@factura.json' "$apiFinanzas/integracion/eventos"
-curl.exe -i -H 'Content-Type: application/json' --data-binary '@pago.json' "$apiFinanzas/integracion/eventos"
-curl.exe -i -H 'Content-Type: application/json' --data-binary '@reembolso.json' "$apiFinanzas/integracion/eventos"
-curl.exe -i "$apiFinanzas/eventos?destinatario=compras&desde_secuencia=0&limite=100"
+$origenApi = 'http://127.0.0.1:3000'
+$apiFinanzas = "$origenApi/api/finanzas"
+$credencial = Get-Credential -Message 'Administrador de la API local'
+$login = @{ username = $credencial.UserName; password = $credencial.GetNetworkCredential().Password } | ConvertTo-Json
+$sesion = Invoke-RestMethod "$origenApi/auth/login" -Method Post -ContentType 'application/json' -Body $login
+$cabecera = "Authorization: Bearer $($sesion.access_token)"
+curl.exe -i -H $cabecera -H 'Content-Type: application/json' --data-binary '@cobro-tarjeta.json' "$apiFinanzas/integracion/eventos"
+curl.exe -i -H $cabecera -H 'Content-Type: application/json' --data-binary '@cobro-transferencia.json' "$apiFinanzas/integracion/eventos"
+curl.exe -i -H $cabecera -H 'Content-Type: application/json' --data-binary '@factura.json' "$apiFinanzas/integracion/eventos"
+curl.exe -i -H $cabecera -H 'Content-Type: application/json' --data-binary '@pago.json' "$apiFinanzas/integracion/eventos"
+curl.exe -i -H $cabecera -H 'Content-Type: application/json' --data-binary '@reembolso.json' "$apiFinanzas/integracion/eventos"
+curl.exe -i -H $cabecera "$apiFinanzas/eventos?destinatario=compras&desde_secuencia=0&limite=100"
 ```
 
 ### E-Commerce
@@ -163,7 +168,7 @@ El ejemplo reproduce el rechazo controlado. Postventa debe acordar el evento, un
 |---|---|---|
 | `201`, `200` | `{ "id_evento": "<UUID>", "resultado": { … } }`. Es una creación confirmada o un reenvío equivalente, respectivamente. El estado financiero se lee en `resultado`. | Guardar UUID, referencia de negocio y resultado. |
 | `400`, `404`, `409` | Formato inválido, combinación no soportada, referencia no encontrada o conflicto. `ID_EVENTO_REUTILIZADO` indica que el UUID se recibió con contenido incompatible. E-Commerce conserva sus códigos específicos. | Corregir el envío o conciliar el conflicto antes de reenviar. |
-| `403`, `413`, `415` | Acceso no autorizado, cuerpo demasiado grande o medio incompatible. | Revisar permisos y formato. |
+| `401`, `403`, `413`, `415` | Token ausente o inválido, acceso no autorizado, cuerpo demasiado grande o medio incompatible. | Revisar sesión, permisos y formato. |
 | `408`, `429`, `5xx` o fallo de red | Puede haber indisponibilidad temporal o un resultado incierto. `REEMBOLSO_NO_HABILITADO` e `INBOX_NO_DISPONIBLE` requieren resolver la configuración o dependencia. | Reintentar únicamente fallos transitorios, con el mismo cuerpo. |
 
 Ejemplo de respuesta de Postventa con `503`.

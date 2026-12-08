@@ -30,7 +30,9 @@ test('diez registros de Tomas: importes originales, integridad y consultas', asy
       assert.equal(row.tipo_flujo, 'ingreso');
       assert.equal(row.movimiento, row.abono);
       await integracion.validar('venta', row.id_venta);
-      const r = await fetch(`http://127.0.0.1:${process.env.PORT ?? 3000}/api/finanzas/operaciones/${row.id_operacion}`);
+      const r = await fetch(`http://127.0.0.1:${process.env.PORT ?? 3000}/api/finanzas/operaciones/${row.id_operacion}`, {
+        headers: { Authorization: `Bearer ${process.env.FINANZAS_TEST_TOKEN}` },
+      });
       assert.equal(r.status, 200);
       assert.equal((await r.json()).movimiento.monto, row.abono);
     }

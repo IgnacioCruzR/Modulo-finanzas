@@ -5,7 +5,7 @@ Prefijo: `/api/finanzas`. BIGINT y NUMERIC se devuelven como cadenas.
 | Método | Ruta | Uso |
 |---|---|---|
 | GET | /salud | Verifica el modelo activo y la conexión sin credenciales |
-| GET | /usuario | Administrador 1 local |
+| GET | /usuario | Usuario administrador autenticado |
 | GET, POST | /cuentas-cobrar | Consultar o recibir una obligación de Ventas |
 | GET | /cuentas-cobrar/:id | Detalle |
 | GET, POST | /cuentas-pagar | Consultar o recibir una obligación de Compras |
@@ -58,7 +58,7 @@ La restricción única del Inbox serializa recepciones concurrentes del mismo UU
 
 ### Seguridad y dependencias
 
-`MockAdminGuard` devuelve `403 NO_AUTORIZADO` fuera del entorno local autorizado. El contexto local se genera en el servidor. El contexto de servicio admite fuentes atribuidas a un principal verificado, cuya autenticación y autorización productivas dependen de SCRUM-43. Los identificadores y la fuente declarados en el evento carecen de autoridad financiera. Los adaptadores vigentes verifican la venta y la OC según sus contratos. La definición y validación de `id_venta`, la adopción de los sobres de Compras y el contrato de Postventa siguen pendientes de coordinación externa.
+El receptor exige JWT de usuario con rol `ADMIN` y devuelve `403 NO_AUTORIZADO` fuera del entorno local autorizado. El contexto local se genera en el servidor. El contexto de servicio admite fuentes atribuidas a un principal verificado, cuya autenticación y autorización productivas siguen dependiendo de SCRUM-43. Los identificadores y la fuente declarados en el evento carecen de autoridad financiera. Los adaptadores vigentes verifican la venta y la OC según sus contratos. La definición y validación de `id_venta`, la adopción de los sobres de Compras y el contrato de Postventa siguen pendientes de coordinación externa.
 
 ## Payloads
 Cuenta por cobrar: `{"id_venta":7001,"monto_total":100000}`.
@@ -80,19 +80,16 @@ Filtros de cuentas: estado y venta/orden_compra. De operaciones: estado
 (pendiente/rechazada/ejecutada) y origen (cobro/proveedor/reembolso).
 
 Las creaciones devuelven `201` y las decisiones `200`. Las rutas de negocio
-devuelven `403` cuando la autenticación de prueba no está habilitada.
+devuelven `401` sin un JWT válido y `403` cuando el rol carece de permiso.
 
 ## Entorno
 Node 22 y PostgreSQL 17. Configuración .env en back/ o raíz; synchronize=false.
-El Administrador 1 requiere `MOCK_AUTH_ENABLED=true`, `APP_ENV=local` o `test`,
-y la base `erp_local` en `localhost`, `127.0.0.1`, `::1`, `postgres` o `db`.
-Fuera de ese entorno, salud informa `autenticacion: "no-configurada"`.
-La autenticación real del actor queda pendiente del contrato con RRHH.
+El JWT se obtiene en `POST /auth/login` y se envía como `Authorization: Bearer <token>`. Salud informa `autenticacion: "jwt"`.
+El receptor común requiere además `MOCK_AUTH_ENABLED=true`, `APP_ENV=local` o `test`, y la base `erp_local` en `localhost`, `127.0.0.1`, `::1`, `postgres` o `db`. La variable habilita la ruta local. El guard global sigue verificando el token.
 
 ## Validación externa
 
-`INTEGRATION_MODE=local-fixtures` usa los siguientes IDs, con los mismos
-requisitos de entorno y base del administrador simulado.
+`INTEGRATION_MODE=local-fixtures` usa los siguientes IDs y exige el entorno y la base local descritos arriba.
 
 | Recurso | IDs de prueba | Prefijo de configuración |
 |---|---|---|

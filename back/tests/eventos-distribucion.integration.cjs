@@ -29,8 +29,10 @@ const pago = (referencia, monto = 1000, id_factura_compras = 7401) => evento('co
   referencia_externa: referencia, id_factura_compras, monto, metodo_pago: 'transferencia',
 });
 
-async function post(path, body) {
-  const response = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+async function post(path, body, token = process.env.FINANZAS_TEST_TOKEN) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(base + path, { method: 'POST', headers, body: JSON.stringify(body) });
   return { status: response.status, body: await response.json() };
 }
 async function esperar(path, body, status, codigo) {
@@ -124,6 +126,9 @@ test('Distribución de eventos ERP con NestJS y PostgreSQL efímero', async t =>
   await t.test('DTOs, reglas de negocio y referencias rechazadas dejan el estado intacto', async () => {
     const inicial = await estado();
     const e = cobro(7005);
+    const sinSesion = await post(comun, e, null);
+    assert.equal(sinSesion.status, 401);
+    assert.equal(sinSesion.body.codigo, 'NO_AUTENTICADO');
     for (const cambio of [{ id_venta: '7005' }, { monto_total: 0 }, { monto_total: 1.5 },
       { id_autorizador: 1 }, { estado: 'ejecutada' }, { movimiento: {} }, { ['__proto__']: {} }]) {
       await esperar(comun, { ...e, datos: { ...e.datos, ...cambio } }, 400, 'FORMATO_INVALIDO');
@@ -201,7 +206,7 @@ test('Distribución de eventos ERP con NestJS y PostgreSQL efímero', async t =>
     const { IntegracionComprasService } = require('../dist/Finanzas/v2/compras/integracion-compras.service');
     const { IntegracionExternaService } = require('../dist/Finanzas/v2/integracion-externa.service');
     const { crearAdaptadoresReferencias } = require('../dist/Finanzas/v2/integraciones/adaptadores');
-    const { MockAdminGuard } = require('../dist/Finanzas/v2/mock-admin.guard');
+    const { EventosLocalGuard } = require('../dist/Finanzas/v2/eventos/eventos-local.guard');
     let consultas = 0;
     const puente = createServer((req, res) => {
       consultas++;
@@ -219,7 +224,7 @@ test('Distribución de eventos ERP con NestJS y PostgreSQL efímero', async t =>
       const externos = new IntegracionExternaService(config, crearAdaptadoresReferencias(config));
       const inbox = new EventoInboxService(orm);
       const distribuidor = new EventosDistribuidorService(new IntegracionEcommerceService(orm, externos, config, inbox),
-        new IntegracionComprasService(orm, externos), inbox, new MockAdminGuard(config));
+        new IntegracionComprasService(orm, externos), inbox, new EventosLocalGuard(config));
       const inicial = await estado();
       const emisor = { modo: 'servicio', id_servicio: 'principal-qa', fuentes: ['ecommerce'] };
       const error = (status, codigo) => e => e.getStatus() === status && e.getResponse().codigo === codigo;

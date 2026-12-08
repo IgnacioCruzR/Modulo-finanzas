@@ -196,6 +196,6 @@ Salida implementada para `postventa`, con el identificador de reembolso en `dato
 | E-Commerce y Ventas | Definir quién emite `id_venta`, su relación con `id_pedido`, cuándo la venta admite cobro y el endpoint externo de validación. |
 | Compras | Confirmar la adopción de los sobres propuestos y el contrato externo de validación de OC. |
 | Postventa | Acordar el evento y la política de reenvíos, la consulta por `id_reembolso` y el significado de un reembolso habilitado para Finanzas. El puente existente espera `GET {INTEGRATION_REEMBOLSO_URL}/{id_reembolso}` con `id` como cadena y `habilitada` booleano. |
-| RRHH y módulos emisores | Acordar identidad y permisos entre servicios. La rama actual usa `MockAdminGuard` en entorno local. `ECOMMERCE_AUTORIZADOR_ID` identifica al autorizador financiero de tarjeta. La firma de salida del Outbox es independiente del guard de entrada. |
+| RRHH y módulos emisores | Acordar identidad y permisos entre servicios. El receptor actual exige JWT de usuario administrador y entorno local. `ECOMMERCE_AUTORIZADOR_ID` identifica al autorizador financiero de tarjeta. La firma de salida del Outbox es independiente del guard de entrada. |
 
-[Contratos externos observados](MODELO_CENTRAL.md#contratos-observados-y-pendientes) · [Guard local](../back/Finanzas/v2/mock-admin.guard.ts)
+[Contratos externos observados](MODELO_CENTRAL.md#contratos-observados-y-pendientes) · [Guard local](../back/Finanzas/v2/eventos/eventos-local.guard.ts)

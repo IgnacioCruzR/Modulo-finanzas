@@ -5,8 +5,11 @@ const http = require('node:http');
 if (process.env.FINANZAS_TEST_ISOLATED !== '1' || process.env.DB_NAME !== 'erp_local' || !['db', '127.0.0.1'].includes(process.env.DB_HOST)) throw new Error('Esta suite solo admite PostgreSQL efímero.');
 const db = new Client({ host: process.env.DB_HOST, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME, port: Number(process.env.DB_PORT ?? 5432) });
 const base = `http://127.0.0.1:${process.env.PORT ?? 3000}/api/finanzas`;
+const autorizacion = { Authorization: `Bearer ${process.env.FINANZAS_TEST_TOKEN}` };
 async function req(path, body, status = 200) {
-  const r = await fetch(base + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(base + path, body === undefined ? { headers: autorizacion } : {
+    method: 'POST', headers: { ...autorizacion, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
   const data = await r.json(); assert.equal(r.status, status, JSON.stringify(data)); return data;
 }
 async function scalar(sql, args) { return (await db.query(sql, args)).rows[0]; }
@@ -19,7 +22,7 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
   await db.connect();
   try {
     await t.test('preserva historial, saldo y nueve FK internas con las migraciones hasta la 11', async () => {
-      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE'")).n, 11);
+      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE'")).n, 12);
       assert.equal((await scalar("SELECT count(*)::int n FROM pg_constraint WHERE connamespace='finanzas'::regnamespace AND contype='f'")).n, 9);
       assert.equal((await scalar('SELECT saldo_actual FROM finanzas.v_saldo_caja')).saldo_actual, '10030000.00');
       assert.equal((await scalar('SELECT count(*)::int n FROM finanzas.operacion_financiera')).n, 4);
@@ -32,7 +35,8 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       assert.equal(salud.modo, 'transaccional');
       assert.equal(salud.integracion_compras, 'activa');
       assert.equal(salud.integracion_ecommerce, 'activa');
-      assert.equal(salud.autenticacion, 'mock-local');
+      assert.equal(salud.autenticacion, 'jwt');
+      assert.equal((await fetch(base + '/operaciones')).status, 401);
       await req('/pagos', undefined, 404);
       await req('/operaciones/1/ejecutar', {}, 404);
     });
@@ -89,14 +93,14 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
     await t.test('concurrencia sobre una obligación; solo se ejecuta el importe disponible', async () => {
       const body = { id_cxp: Number(cxp.id_cxp), monto: 80, metodo_pago: 'simulado' };
       const a = await req('/operaciones', body, 201), b = await req('/operaciones', body, 201);
-      const send = id => fetch(base + '/operaciones/' + id + '/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"decision":"aprobada"}' });
+      const send = id => fetch(base + '/operaciones/' + id + '/decision', { method: 'POST', headers: { ...autorizacion, 'Content-Type': 'application/json' }, body: '{"decision":"aprobada"}' });
       const responses = await Promise.all([send(a.id_operacion), send(b.id_operacion)]);
       assert.deepEqual(responses.map(r => r.status).sort(), [200, 409]);
       const cuenta = await req('/cuentas-pagar/' + cxp.id_cxp); assert.equal(cuenta.saldo_pendiente, '20.00');
     });
     await t.test('dos decisiones simultáneas de la misma operación no duplican movimiento', async () => {
       const op = await req('/operaciones', { id_reembolso: 9002, monto: 1, metodo_pago: 'simulado' }, 201);
-      const send = () => fetch(base + '/operaciones/' + op.id_operacion + '/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"decision":"aprobada"}' });
+      const send = () => fetch(base + '/operaciones/' + op.id_operacion + '/decision', { method: 'POST', headers: { ...autorizacion, 'Content-Type': 'application/json' }, body: '{"decision":"aprobada"}' });
       assert.deepEqual((await Promise.all([send(), send()])).map(r => r.status).sort(), [200, 409]);
       assert.equal((await scalar('SELECT count(*)::int n FROM finanzas.movimiento_financiero WHERE id_operacion=$1', [op.id_operacion])).n, 1);
     });

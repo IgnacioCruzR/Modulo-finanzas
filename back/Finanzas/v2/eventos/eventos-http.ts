@@ -5,7 +5,8 @@ export const RUTA_RECEPCION_EVENTOS = 'api/finanzas/integracion/eventos';
 
 const ERRORES_HTTP: Partial<Record<number, { codigo: string; message: string }>> = {
   400: { codigo: 'FORMATO_INVALIDO', message: 'El cuerpo debe ser un sobre de evento ERP válido.' },
-  403: { codigo: 'NO_AUTORIZADO', message: 'La recepción requiere un entorno local de pruebas autorizado.' },
+  401: { codigo: 'NO_AUTENTICADO', message: 'La recepción requiere un token de acceso válido.' },
+  403: { codigo: 'NO_AUTORIZADO', message: 'La recepción requiere rol administrador y un entorno local de pruebas autorizado.' },
   413: { codigo: 'CUERPO_DEMASIADO_GRANDE', message: 'El cuerpo supera el límite permitido.' },
   415: { codigo: 'TIPO_CONTENIDO_NO_SOPORTADO', message: 'Envía application/json con codificación UTF-8.' },
 };

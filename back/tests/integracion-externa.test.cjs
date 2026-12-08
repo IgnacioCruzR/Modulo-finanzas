@@ -3,7 +3,6 @@ const { test } = require('node:test');
 const { IntegracionExternaService } = require('../dist/Finanzas/v2/integracion-externa.service');
 const { crearAdaptadoresReferencias } = require('../dist/Finanzas/v2/integraciones/adaptadores');
 const { PuenteHttp } = require('../dist/Finanzas/v2/integraciones/puente-http');
-const { MockAdminGuard } = require('../dist/Finanzas/v2/mock-admin.guard');
 
 const local = { APP_ENV: 'local', DB_HOST: 'db', DB_NAME: 'erp_local', INTEGRATION_MODE: 'local-fixtures' };
 const modulos = [
@@ -42,14 +41,11 @@ test('rechaza IDs ambiguos, números inseguros y valores fuera de BIGINT antes d
   assert.deepEqual(consultar.mock.calls[0].arguments, ['9223372036854775807']);
 });
 
-test('un entorno real o una base compartida impide usar fixtures y el administrador simulado', async () => {
+test('un entorno real o una base compartida impide usar fixtures', async () => {
   for (const override of [{ APP_ENV: 'production' }, { DB_HOST: 'cloud.example' }, { DB_NAME: 'erp_compartido' }]) {
-    const valores = { ...local, ...override, MOCK_AUTH_ENABLED: 'true' };
+    const valores = { ...local, ...override };
     const service = crearServicio(valores);
     for (const [recurso, id] of modulos) await assert.rejects(() => service.validar(recurso, id), estado(503));
-    const admin = new MockAdminGuard(leer(valores));
-    assert.equal(admin.habilitado, false);
-    assert.throws(() => admin.canActivate({}), estado(403));
   }
 });
 

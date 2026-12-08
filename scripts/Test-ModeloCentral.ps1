@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $taskRoot
 $taskId = [guid]::NewGuid().ToString('N').Substring(0, 8)
+$taskJwt = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
 $taskNetwork = "finanzas-qa-net-$taskId"
 $taskPg = "finanzas-qa-pg-$taskId"
 $taskApi = "finanzas-qa-api-$taskId"
@@ -59,7 +60,7 @@ try {
   Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local migracion11_qa
   foreach ($file in @('11_evento_inbox.sql','11_evento_inbox.down.sql','11_evento_inbox.sql')) { Invoke-TaskSql migracion11_qa "database/local/sql/$file" }
   Invoke-TaskSql erp_local 'database/local/sql/11_evento_inbox.sql'
-  Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e ECOMMERCE_AUTORIZADOR_ID=1 -e API_HOST=0.0.0.0 $taskApiImage
+  Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e "JWT_SECRET=$taskJwt" -e ECOMMERCE_AUTORIZADOR_ID=1 -e API_HOST=0.0.0.0 $taskApiImage
   $taskReady=$false
   for ($attempt=0; $attempt -lt 30; $attempt++) {
     & docker exec $taskApi node -e "fetch('http://127.0.0.1:3000/api/finanzas/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" *> $null
@@ -68,14 +69,17 @@ try {
   }
   if (!$taskReady) { throw 'La API de pruebas no inició.' }
   Invoke-TaskDocker exec $taskApi mkdir -p /app/tests
+  Invoke-TaskDocker cp back/tests/token-qa.cjs "${taskApi}:/app/tests/token-qa.cjs"
+  $taskToken = Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node /app/tests/token-qa.cjs
+  $taskTokenEnv = "FINANZAS_TEST_TOKEN=$taskToken"
   Invoke-TaskDocker cp back/tests/central.integration.cjs "${taskApi}:/app/tests/central.integration.cjs"
-  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node --test /app/tests/central.integration.cjs
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e $taskTokenEnv $taskApi node --test /app/tests/central.integration.cjs
   Invoke-TaskDocker cp back/tests/eventos-distribucion.integration.cjs "${taskApi}:/app/tests/eventos-distribucion.integration.cjs"
-  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node --test /app/tests/eventos-distribucion.integration.cjs
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e $taskTokenEnv $taskApi node --test /app/tests/eventos-distribucion.integration.cjs
   Invoke-TaskDocker cp back/tests/eventos-migracion.integration.cjs "${taskApi}:/app/tests/eventos-migracion.integration.cjs"
   Invoke-TaskDocker cp database/local/sql "${taskApi}:/tmp/us13-sql"
   Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e FINANZAS_TEST_SQL_DIR=/tmp/us13-sql $taskApi node --test /app/tests/eventos-migracion.integration.cjs
-  Invoke-TaskDocker run --rm --network $taskNetwork -e "FINANZAS_TEST_API=http://${taskApi}:3000" $taskFrontImage sh -c 'node_modules/.bin/esbuild src/features/payments/cash.api.ts --bundle --platform=node --format=cjs --outfile=/tmp/cash-client.cjs && node --test tests/cash-date.cjs tests/central-flow.cjs'
+  Invoke-TaskDocker run --rm --network $taskNetwork -e "FINANZAS_TEST_API=http://${taskApi}:3000" -e $taskTokenEnv $taskFrontImage sh -c 'node_modules/.bin/esbuild src/features/payments/cash.api.ts --bundle --platform=node --format=cjs --outfile=/tmp/cash-client.cjs && node --test tests/cash-date.cjs tests/central-flow.cjs'
   Invoke-TaskSql erp_local 'database/local/sql/07_seeders.sql'
   $taskBefore = & docker exec $taskPg psql -U erp_user -d erp_local -Atc "SELECT (SELECT count(*) FROM finanzas.operacion_financiera)||':'||saldo_actual FROM finanzas.v_saldo_caja"
   Invoke-TaskSql erp_local 'database/local/sql/07_seeders.sql'
@@ -91,8 +95,8 @@ try {
   if ($taskBefore -ne $taskAfter) { throw 'El escenario de Tomas duplico operaciones o cambio el saldo al repetirse.' }
   Invoke-TaskDocker cp back/tests/tomas-seed.integration.cjs "${taskApi}:/app/tests/tomas-seed.integration.cjs"
   Invoke-TaskDocker cp back/tests/tomas-seed.expected.json "${taskApi}:/app/tests/tomas-seed.expected.json"
-  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node --test /app/tests/tomas-seed.integration.cjs
-  Invoke-TaskDocker run --rm --network $taskNetwork -e "FINANZAS_TEST_API=http://${taskApi}:3000" $taskFrontImage sh -c 'node_modules/.bin/esbuild src/features/payments/cash.api.ts --bundle --platform=node --format=cjs --outfile=/tmp/cash-client.cjs && node --test tests/tomas-seed-query.cjs'
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e $taskTokenEnv $taskApi node --test /app/tests/tomas-seed.integration.cjs
+  Invoke-TaskDocker run --rm --network $taskNetwork -e "FINANZAS_TEST_API=http://${taskApi}:3000" -e $taskTokenEnv $taskFrontImage sh -c 'node_modules/.bin/esbuild src/features/payments/cash.api.ts --bundle --platform=node --format=cjs --outfile=/tmp/cash-client.cjs && node --test tests/tomas-seed-query.cjs'
   Write-Output 'Pruebas completadas: migración, API, cliente React, concurrencia y seed repetible.'
 }
 finally {

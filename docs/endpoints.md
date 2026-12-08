@@ -55,7 +55,7 @@ Los endpoints de autorización y las consultas globales de caja son de uso inter
 | URL base local | http://127.0.0.1:3000 |
 | Prefijo | /api/finanzas |
 | Moneda | CLP |
-| Autenticación actual | Administrador simulado en entorno local |
+| Autenticación actual | JWT y roles. El receptor común se habilita únicamente en el entorno local autorizado |
 | Base de datos | PostgreSQL |
 | Esquema | finanzas |
 
@@ -422,7 +422,7 @@ En las rutas de E-commerce, los errores incluyen además un `codigo` estable (po
 
 ## 11. Seguridad y autenticación
 
-Los endpoints protegidos utilizan MockAdminGuard, que asigna una identidad administrativa simulada en el entorno local. El endpoint de salud no utiliza dicho guard.
+Los endpoints protegidos usan JWT y permisos por rol. `POST /auth/login` emite el token de usuario y `GET /api/finanzas/salud` es público. El receptor común de eventos exige rol `ADMIN` y la habilitación local.
 
 ```env
 MOCK_AUTH_ENABLED=true
@@ -442,4 +442,5 @@ También debe cumplirse la condición de entorno local establecida en el código
 - [Contrato de E-commerce](CONTRATO_INTEGRACION_ECOMMERCE.md)
 - [Contrato TypeScript de E-commerce](../back/Finanzas/v2/contratos/integracion-ecommerce.contrato.ts)
 - [Módulo principal](../back/app.module.ts)
-- [Guard de autenticación](../back/Finanzas/v2/mock-admin.guard.ts)
+- [Guard JWT](../back/auth/jwt-auth.guard.ts)
+- [Restricción local del receptor](../back/Finanzas/v2/eventos/eventos-local.guard.ts)

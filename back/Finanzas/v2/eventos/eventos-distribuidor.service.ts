@@ -12,8 +12,8 @@ import { codigoValidacion, ErrorCobroException } from '../ecommerce/errores-cobr
 import { IntegracionEcommerceService } from '../ecommerce/integracion-ecommerce.service';
 import { conErroresDb } from '../errores-db';
 import { CrearOperacionDto } from '../finanzas-v2.dto';
-import { MockAdminGuard } from '../mock-admin.guard';
 import { EventoInboxService } from './evento-inbox.service';
+import { EventosLocalGuard } from './eventos-local.guard';
 import type { ContextoEmisorEvento, ProcesadorEventosErp, SobreEventoEntrante } from './eventos-receptor.port';
 
 type Manejador = (evento: SobreEventoEntrante) => Promise<Resultado<unknown>>;
@@ -44,7 +44,7 @@ export class EventosDistribuidorService implements ProcesadorEventosErp {
     private readonly ecommerce: IntegracionEcommerceService,
     private readonly compras: IntegracionComprasService,
     private readonly inbox: EventoInboxService,
-    private readonly guardLocal: MockAdminGuard,
+    private readonly guardLocal: EventosLocalGuard,
   ) {}
 
   async procesar(evento: SobreEventoEntrante, emisor: ContextoEmisorEvento) {

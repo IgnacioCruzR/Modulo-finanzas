@@ -4,15 +4,18 @@ const nativeFetch = global.fetch;
 if (!process.env.FINANZAS_TEST_API?.startsWith('http://finanzas-form-api-')) throw new Error('Solo se permite la API efímera del formulario.');
 const base = process.env.FINANZAS_TEST_API;
 const submissions = [];
+const fetchAutenticado = (url, init) => nativeFetch(new URL(url, base), {
+  ...init, headers: { ...init?.headers, Authorization: `Bearer ${process.env.FINANZAS_TEST_TOKEN}` },
+});
 global.fetch = (url, init) => {
   if (init?.method === 'POST') submissions.push(JSON.parse(init.body));
-  return nativeFetch(new URL(url, base), init);
+  return fetchAutenticado(url, init);
 };
 const { buildPaymentRequestPayload, operationTypeFromPayload, validatePaymentRequest } = require('/tmp/payment-validation.cjs');
 const { submitPaymentRequest } = require('/tmp/payment-api.cjs');
 const form = { operationType: 'cobro', accountId: '1', payrollId: '', employeeId: '', refundId: '', amount: '10.000', method: 'simulado', description: 'Prueba de contrato del formulario', confirmed: true };
 async function request(path, body, status = 200) {
-  const response = await nativeFetch(new URL('/api/finanzas' + path, base), body === undefined ? {} : {
+  const response = await fetchAutenticado('/api/finanzas' + path, body === undefined ? {} : {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   const data = await response.json();

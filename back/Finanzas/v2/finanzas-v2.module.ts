@@ -5,7 +5,6 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ENTIDADES_V2 } from './finanzas-v2.entities';
 import { FinanzasV2Controller, FinanzasSaludController, IdFinanzasPipe } from './finanzas-v2.controller';
 import { FinanzasV2Service } from './finanzas-v2.service';
-import { MockAdminGuard } from './mock-admin.guard';
 import { IntegracionExternaService } from './integracion-externa.service';
 import { ADAPTADORES_REFERENCIAS, crearAdaptadoresReferencias } from './integraciones/adaptadores';
 import { ENTIDADES_INTEGRACION } from './compras/compras.entities';
@@ -16,6 +15,7 @@ import { ENTIDADES_ECOMMERCE } from './ecommerce/ecommerce.entities';
 import { IntegracionEcommerceController } from './ecommerce/integracion-ecommerce.controller';
 import { IntegracionEcommerceService } from './ecommerce/integracion-ecommerce.service';
 import { EventosController } from './eventos/eventos.controller';
+import { EventosLocalGuard } from './eventos/eventos-local.guard';
 import { ErroresRecepcionEventosFilter } from './eventos/eventos-http';
 import { EventosService } from './eventos/eventos.service';
 import { EventoInboxService } from './eventos/evento-inbox.service';
@@ -26,7 +26,7 @@ import { PROCESADOR_EVENTOS_ERP } from './eventos/eventos-receptor.port';
   imports: [TypeOrmModule.forFeature([...ENTIDADES_V2, ...ENTIDADES_INTEGRACION, ...ENTIDADES_ECOMMERCE])],
   controllers: [FinanzasV2Controller, FinanzasSaludController, IntegracionComprasController, IntegracionEcommerceController, EventosController],
   providers: [
-    FinanzasV2Service, MockAdminGuard, IdFinanzasPipe, IntegracionExternaService, IntegracionComprasService, OutboxService,
+    FinanzasV2Service, IdFinanzasPipe, IntegracionExternaService, IntegracionComprasService, OutboxService, EventosLocalGuard,
     IntegracionEcommerceService, EventosService, EventoInboxService, EventosDistribuidorService,
     { provide: PROCESADOR_EVENTOS_ERP, useExisting: EventosDistribuidorService },
     { provide: ADAPTADORES_REFERENCIAS, inject: [ConfigService], useFactory: crearAdaptadoresReferencias },
