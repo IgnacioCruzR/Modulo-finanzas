@@ -20,6 +20,7 @@ services:
       - ./database/local/sql/09_integracion_ecommerce.sql:/docker-entrypoint-initdb.d/09_integracion_ecommerce.sql:ro
       - ./database/local/sql/10_notificaciones_cobro.sql:/docker-entrypoint-initdb.d/10_notificaciones_cobro.sql:ro
       - ./database/local/sql/11_idempotencia.sql:/docker-entrypoint-initdb.d/11_idempotencia.sql:ro
+      - ./database/local/sql/12_integracion_rrhh.sql:/docker-entrypoint-initdb.d/12_integracion_rrhh.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U erp_user -d erp_local"]
       interval: 5s

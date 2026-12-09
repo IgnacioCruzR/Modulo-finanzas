@@ -59,7 +59,8 @@ export class IntegracionEcommerceService {
   async estado(): Promise<EstadoIntegracionEcommerce> {
     const [{ m09, m10 }] = await this.db.query(`
       SELECT to_regclass('finanzas.cobro_ecommerce') IS NOT NULL AS m09,
-             COALESCE(position('cobro_ecommerce' IN pg_get_functiondef(to_regprocedure('finanzas.datos_resultado_pago(bigint,text)'))) > 0, false) AS m10`);
+             (to_regprocedure('finanzas.datos_resultado_pago_pre_rrhh(bigint,text)') IS NOT NULL OR
+             COALESCE(position('cobro_ecommerce' IN pg_get_functiondef(to_regprocedure('finanzas.datos_resultado_pago(bigint,text)'))) > 0, false)) AS m10`);
     return !m09 ? 'migracion-09-pendiente' : !m10 ? 'migracion-10-pendiente' : 'activa';
   }
 

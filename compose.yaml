@@ -37,6 +37,19 @@ services:
       OUTBOX_SECRETO: ${OUTBOX_SECRETO:-}
       API_HOST: 0.0.0.0
       PORT: 3000
+      RRHH_ENABLED: ${RRHH_ENABLED:-false}
+      RRHH_BASE_URL: ${RRHH_BASE_URL:-http://host.docker.internal:3002}
+      RRHH_ACCESS_TOKEN: ${RRHH_ACCESS_TOKEN:-}
+      RRHH_USERNAME: ${RRHH_USERNAME:-}
+      RRHH_PASSWORD: ${RRHH_PASSWORD:-}
+      RRHH_MODULE_API_KEY: ${RRHH_MODULE_API_KEY:-}
+      RRHH_AUTORIZADORES_MAP: ${RRHH_AUTORIZADORES_MAP:-}
+      RRHH_SYNC_ENABLED: ${RRHH_SYNC_ENABLED:-false}
+      RRHH_SYNC_INTERVALO_MS: ${RRHH_SYNC_INTERVALO_MS:-30000}
+      RRHH_RESULTADOS_ENABLED: ${RRHH_RESULTADOS_ENABLED:-false}
+      OUTBOX_RRHH_URL: ${OUTBOX_RRHH_URL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:3000:3000"
     healthcheck:

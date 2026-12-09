@@ -59,6 +59,7 @@ try {
   Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local migracion11_qa
   foreach ($file in @('11_idempotencia.sql','11_idempotencia.down.sql','11_idempotencia.sql')) { Invoke-TaskSql migracion11_qa "database/local/sql/$file" }
   Invoke-TaskSql erp_local 'database/local/sql/11_idempotencia.sql'
+  Invoke-TaskSql erp_local 'database/local/sql/12_integracion_rrhh.sql'
   Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e ECOMMERCE_AUTORIZADOR_ID=1 -e API_HOST=0.0.0.0 $taskApiImage
   $taskReady=$false
   for ($attempt=0; $attempt -lt 30; $attempt++) {

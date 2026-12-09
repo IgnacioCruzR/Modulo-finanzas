@@ -17,6 +17,12 @@ La migración incremental 08 agrega `factura_proveedor`, `solicitud_pago` y
 La migración 09 agrega `cobro_ecommerce` (1 FK interna más), descrita en
 [CONTRATO_INTEGRACION_ECOMMERCE.md](CONTRATO_INTEGRACION_ECOMMERCE.md#7-migración-incremental-09).
 Las seis tablas centrales y sus reglas no cambian.
+Desde la migración 12, la operación admite un cuarto origen exclusivo:
+`id_remuneracion`, FK a `remuneracion_rrhh`. Agrega una FK adicional desde las
+tablas centrales y `autorizacion_rrhh` conserva la identidad laboral verificada.
+Las cinco relaciones originales siguen intactas. La aprobación usa la misma
+función atómica de egreso y exige monto completo, fecha habilitada y evidencia RRHH.
+No se transforman operaciones históricas ni se reutiliza el origen reembolso.
 US10 incorpora además `usuario_seguridad` para la autenticación local del módulo;
 no altera las cinco FK centrales. Ver [integración de ramas](INTEGRACION_RAMAS.md).
 La migración 11 agrega `procesamiento_externo` y `evento_recibido` para US14,

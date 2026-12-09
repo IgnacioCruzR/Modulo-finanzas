@@ -12,6 +12,9 @@ La migración incremental 08 agrega tres tablas de integración: `factura_provee
 - [Modelo y migración](docs/MODELO_CENTRAL.md)
 - [US14.1 y US14.3: persistencia e idempotencia](docs/IDEMPOTENCIA_US14.md): migración 11, claves, servicio transaccional y pruebas de reinicio.
 - [API y contratos](back/Finanzas/v2/README.md)
+- [Integración RRHH en Docker local](docs/INTEGRACION_RRHH_LOCAL.md): configuración, pruebas con Compose separados y diagnóstico.
+- [Propuesta provisional con RRHH](docs/PROPUESTA_INTEGRACION_RRHH.md): decisiones de Finanzas, contrato y pendientes; no habilita remuneraciones.
+- Integración local RRHH: migración `12_integracion_rrhh.sql`, configuración `RRHH_*` en `.env.example` y prueba aislada `scripts/Test-Rrhh.ps1`. El envío al receptor real usa `RRHH_RESULTADOS_ENABLED` y `OUTBOX_PUBLICADOR_ENABLED`; RRHH no se modifica.
 - [Contrato de integración con Compras](docs/CONTRATO_INTEGRACION_COMPRAS.md): facturas
   validadas, solicitudes y resultados de pago, notificaciones (Outbox) y migración 08.
 - [Arranque local](database/local/USO_LOCAL.md)

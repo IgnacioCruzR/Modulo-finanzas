@@ -19,9 +19,9 @@ async function invalidTransaction(sql) {
 test('Modelo central: migración, API e integridad PostgreSQL', async t => {
   await db.connect();
   try {
-    await t.test('preserva historial y saldo; seis tablas centrales y seis de integración con catorce FK internas', async () => {
-      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE' AND table_name <> 'usuario_seguridad'")).n, 12);
-      assert.equal((await scalar("SELECT count(*)::int n FROM pg_constraint WHERE connamespace='finanzas'::regnamespace AND contype='f'")).n, 14);
+    await t.test('preserva historial y saldo tras migraciones de integración, incluida RRHH', async () => {
+      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE' AND table_name <> 'usuario_seguridad'")).n, 14);
+      assert.equal((await scalar("SELECT count(*)::int n FROM pg_constraint WHERE connamespace='finanzas'::regnamespace AND contype='f'")).n, 16);
       assert.equal((await scalar('SELECT saldo_actual FROM finanzas.v_saldo_caja')).saldo_actual, '10030000.00');
       assert.equal((await scalar('SELECT count(*)::int n FROM finanzas.operacion_financiera')).n, 4);
       // 06 quitó terceros y cuotas de las seis tablas centrales. Las tablas de integración (08, 09)
@@ -48,7 +48,8 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
                 JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=k.id ORDER BY k.pos) AS columnas_destino
         FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
         LEFT JOIN pg_class r ON r.oid=c.confrelid LEFT JOIN pg_namespace n ON n.oid=r.relnamespace
-        WHERE c.connamespace='finanzas'::regnamespace AND t.relname=ANY($1::text[]) AND c.contype IN ('p','f')`, [centrales]);
+        WHERE c.connamespace='finanzas'::regnamespace AND t.relname=ANY($1::text[])
+          AND (c.contype='p' OR (c.contype='f' AND r.relname=ANY($1::text[])))`, [centrales]);
       assert.equal(rows.length, 11);
       assert.ok(rows.every(r => r.validada));
       assert.deepEqual(rows.filter(r => r.tipo === 'p').map(r => `${r.tabla}.${r.columnas.join(',')}`).sort(), [

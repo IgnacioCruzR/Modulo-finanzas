@@ -3,6 +3,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { conErroresDb } from './errores-db';
 import { CrearCuentaCobrarDto, CrearCuentaPagarDto, CrearOperacionDto, DecisionOperacionDto, FiltrosCuentaDto, FiltrosOperacionDto } from './finanzas-v2.dto';
 import { IntegracionExternaService } from './integracion-externa.service';
+import { IntegracionRrhhService } from './rrhh/rrhh.service';
 type TipoCuenta = 'cobrar' | 'pagar';
 const CUENTAS = {
   cobrar: { tabla: 'finanzas.cuenta_cobrar', pk: 'id_cxc', origen: 'id_venta' },
@@ -11,11 +12,13 @@ const CUENTAS = {
 interface OperacionFila {
   id_operacion: string; id_cxc: string | null; id_cxp: string | null; id_reembolso: string | null;
   monto: string; metodo_pago: string | null; estado: string;
+  id_remuneracion?: string | null;
 }
 @Injectable()
 export class FinanzasV2Service {
   private readonly logger = new Logger(FinanzasV2Service.name);
-  constructor(private readonly db: DataSource, private readonly externos: IntegracionExternaService) {}
+  constructor(private readonly db: DataSource, private readonly externos: IntegracionExternaService,
+    private readonly rrhh: IntegracionRrhhService) {}
   private operation<T>(action: () => Promise<T>): Promise<T> {
     return conErroresDb(this.logger, action);
   }
@@ -59,7 +62,8 @@ export class FinanzasV2Service {
   listarOperaciones(f: FiltrosOperacionDto) {
     return this.operation(() => this.db.query(
       `SELECT * FROM finanzas.operacion_financiera WHERE ($1::text IS NULL OR estado=$1)
-       AND ($2::text IS NULL OR CASE WHEN id_cxc IS NOT NULL THEN 'cobro' WHEN id_cxp IS NOT NULL THEN 'proveedor' ELSE 'reembolso' END=$2)
+       AND ($2::text IS NULL OR CASE WHEN id_cxc IS NOT NULL THEN 'cobro' WHEN id_cxp IS NOT NULL THEN 'proveedor'
+         WHEN to_jsonb(operacion_financiera)->>'id_remuneracion' IS NOT NULL THEN 'remuneracion' ELSE 'reembolso' END=$2)
        ORDER BY id_operacion DESC`, [f.estado ?? null, f.origen ?? null]));
   }
   private async detalle(m: EntityManager, id: string) {
@@ -107,18 +111,25 @@ export class FinanzasV2Service {
     if (d.decision === 'rechazada' && !d.observacion?.trim()) throw new BadRequestException('Debes indicar el motivo del rechazo.');
     if (d.decision === 'rechazada' && d.metodo_pago !== undefined) throw new BadRequestException('El rechazo no recibe método de pago.');
     return this.operation(async () => {
-      await this.externos.validar('usuario', autorizador);
       const [o] = await this.db.query('SELECT * FROM finanzas.operacion_financiera WHERE id_operacion=$1', [id]);
       if (!o) throw new NotFoundException('Operación no encontrada.');
       if (o.estado !== 'pendiente') throw new ConflictException('La operación ya tiene una decisión.');
+      if(o.id_remuneracion&&d.decision==='rechazada'&&d.observacion!.trim().length>255){
+        throw new BadRequestException('El motivo de rechazo de una remuneración admite hasta 255 caracteres, conforme a RRHH.');
+      }
+      const idEmpleadoRrhh = o.id_remuneracion ? await this.rrhh.validarAutorizador(autorizador) : null;
+      if (!o.id_remuneracion) await this.externos.validar('usuario', autorizador);
       if (d.decision === 'aprobada') {
         if (!(d.metodo_pago ?? o.metodo_pago)) throw new BadRequestException('La ejecución requiere método de pago.');
-        await this.validarOrigenExterno(o);
+        if (o.id_remuneracion) await this.rrhh.validarVigencia(o.id_remuneracion);
+        else await this.validarOrigenExterno(o);
       }
       return this.db.transaction(async m => {
         // La función SQL adquiere siempre primero el candado de caja y revalida las filas.
         await m.query('SELECT finanzas.decidir_operacion($1,$2,$3,$4,$5)',
           [id, autorizador, d.decision === 'aprobada', d.observacion?.trim() || null, d.metodo_pago ?? null]);
+        if (idEmpleadoRrhh) await m.query(`INSERT INTO finanzas.autorizacion_rrhh(id_autorizacion,id_empleado_rrhh,rol)
+          SELECT id_autorizacion,$2,'JEFE_FINANZAS' FROM finanzas.autorizacion_financiera WHERE id_operacion=$1`,[id,idEmpleadoRrhh]);
         return this.detalle(m, id);
       });
     });

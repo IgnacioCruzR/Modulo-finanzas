@@ -3,6 +3,7 @@ import type { CashMovement, MovementDecision, MovementStatus, NewMovementRequest
 export type MetodoPago = 'efectivo' | 'transferencia' | 'tarjeta' | 'simulado';
 export interface OperacionApi {
   id_operacion: string; id_cxc: string | null; id_cxp: string | null; id_reembolso: string | null;
+  id_remuneracion?: string | null;
   monto: string; metodo_pago: MetodoPago | null; estado: 'pendiente' | 'rechazada' | 'ejecutada';
   fecha_solicitud: string; descripcion: string | null;
   autorizacion?: { id_autorizador: string; decision: 'aprobada' | 'rechazada'; observacion: string | null; fecha_autorizacion: string } | null;
@@ -19,9 +20,10 @@ export function toMovement(o: OperacionApi): CashMovement {
     decidedBy: 'Administrador ' + o.autorizacion.id_autorizador,
     reason: o.autorizacion.observacion, simulated: false,
   } : null;
-  const reference = o.id_cxc ? 'Cuenta por cobrar #' + o.id_cxc : o.id_cxp ? 'Cuenta por pagar #' + o.id_cxp : 'Reembolso #' + o.id_reembolso;
+  const reference = o.id_cxc ? 'Cuenta por cobrar #' + o.id_cxc : o.id_cxp ? 'Cuenta por pagar #' + o.id_cxp
+    : o.id_remuneracion ? 'Remuneración #' + o.id_remuneracion : 'Reembolso #' + o.id_reembolso;
   return {
-    id: o.id_operacion, origin: o.id_cxc ? 'Ventas' : o.id_cxp ? 'Compras' : 'Reembolsos',
+    id: o.id_operacion, origin: o.id_cxc ? 'Ventas' : o.id_cxp ? 'Compras' : o.id_remuneracion ? 'RR. HH.' : 'Reembolsos',
     direction: o.id_cxc ? 'Ingreso' : 'Egreso', reference,
     beneficiary: o.metodo_pago ?? 'Método pendiente', amount: Number(o.monto),
     requestDate: fechaLocal(o.fecha_solicitud), concept: o.descripcion ?? 'Sin descripción',

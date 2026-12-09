@@ -16,6 +16,11 @@ Prefijo: `/api/finanzas`. BIGINT y NUMERIC se devuelven como cadenas.
 | GET | /caja/saldo | Vista de saldo |
 | GET | /movimientos | Movimientos confirmados |
 | GET | /eventos-recibidos/:emisor/:clave | Recepción persistida, resultado inicial y referencias financieras (migración 11) |
+| GET | /integracion/rrhh/estado | Estado de configuración y migración 12 |
+| GET | /integracion/rrhh/liquidaciones | Consulta las liquidaciones aprobadas en RRHH |
+| POST | /integracion/rrhh/sincronizar | Importa las aprobadas individualmente, sin duplicar |
+| POST | /integracion/rrhh/liquidaciones/:id/importar | Importa una liquidación de RRHH |
+| GET | /integracion/rrhh/liquidaciones/:id/resultado | Resultado financiero local y evidencia del autorizador RRHH |
 | POST | /integracion/compras/facturas-validadas | Recibir factura validada por Compras (idempotente) |
 | GET | /integracion/compras/facturas-validadas/:id_factura_compras | Factura y saldo disponible |
 | POST | /integracion/compras/solicitudes-pago | Solicitar el pago de una factura (idempotente) |
@@ -60,6 +65,16 @@ Las creaciones devuelven `201` y las decisiones `200`. Las rutas de negocio
 requieren JWT: sin credenciales devuelven `401`; sin el rol necesario, `403`.
 
 ## Entorno
+RRHH requiere la migración 12 y las variables `RRHH_*` de `.env.example`.
+Desde Docker, el backend de RRHH local se consulta en `http://host.docker.internal:3002`.
+La sincronización y la integración están deshabilitadas por defecto. No aplicar
+migraciones ni arrancar contra Neon para probar; usar `scripts/Test-Rrhh.ps1`.
+El resultado queda en Finanzas y su Outbox. Con `RRHH_RESULTADOS_ENABLED=true`
+y `OUTBOX_PUBLICADOR_ENABLED=true` se envía con JWT de RRHH al receptor
+`/hr/liquidaciones/:id/resultado-financiero`, respetando el orden por operación.
+La cuenta configurada en `RRHH_USERNAME` debe tener un rol autorizado por RRHH
+para registrar resultados (no basta una cuenta de consulta).
+
 US14.1 y US14.3 requieren `11_idempotencia.sql` después de 10. Las recepciones de
 Compras y E-Commerce comparten un servicio transaccional de idempotencia. Ver
 [diseño, claves y compatibilidad histórica](../../../docs/IDEMPOTENCIA_US14.md).

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
 
 export interface EntradaIdempotente {
-  emisor: 'compras' | 'ecommerce' | 'postventa';
+  emisor: 'compras' | 'ecommerce' | 'postventa' | 'rrhh';
   tipo: string;
   claveEvento: string;
   claveNegocio: string;

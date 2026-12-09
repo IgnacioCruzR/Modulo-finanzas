@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { esEntornoLocal } from '../entorno-local';
 import { AdaptadorReferencia, RecursoExterno } from './adaptador-referencia';
 import { PuenteHttp } from './puente-http';
+import { RrhhClient } from '../rrhh/rrhh.client';
 
 export const ADAPTADORES_REFERENCIAS = Symbol('ADAPTADORES_REFERENCIAS');
 export type AdaptadoresReferencias = Readonly<Record<RecursoExterno, AdaptadorReferencia>>;
@@ -41,6 +42,10 @@ function configurarAdaptador(config: ConfigService, fuente: typeof FUENTES[Recur
     if (!url) return noDisponible('falta la URL del puente HTTP.');
     if (!Number.isInteger(timeout) || timeout < 1 || timeout > 30000) return noDisponible('tiempo de espera inválido.');
     return new PuenteHttp(url, timeout);
+  }
+  if (seleccionado === 'rrhh' && fuente.clave === 'INTEGRATION_USUARIO') {
+    const cliente = new RrhhClient(config);
+    return { async consultar(id) { await cliente.validarAutorizador(id); return 'valida'; } };
   }
   return noDisponible('contrato de validación pendiente o adaptador sin configurar.');
 }
