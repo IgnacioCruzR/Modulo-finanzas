@@ -16,6 +16,7 @@ Prefijo: `/api/finanzas`. BIGINT y NUMERIC se devuelven como cadenas.
 | POST | /operaciones/:id/decision | Rechazar o aprobar y ejecutar atómicamente |
 | GET | /caja/saldo | Vista de saldo |
 | GET | /movimientos | Movimientos confirmados |
+| GET | /dashboard | Totales de caja y serie mensual de los últimos 12 meses en horario de Chile |
 | GET | /eventos-recibidos/:emisor/:clave | Recepción persistida, resultado inicial y referencias financieras (migración 13) |
 | GET | /integracion/rrhh/estado | Estado de configuración y migración 14 |
 | GET | /integracion/rrhh/liquidaciones | Consulta las liquidaciones aprobadas en RRHH |

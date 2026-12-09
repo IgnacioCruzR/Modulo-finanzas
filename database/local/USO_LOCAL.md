@@ -10,7 +10,9 @@ Desde Finanzas, ejecutar:
 .\scripts\Iniciar-Presentacion.ps1
 ```
 
-Abrir el [portal LESGO](http://localhost:8081), iniciar sesión con una cuenta de empleado de RRHH y seleccionar **Finanzas**. El portal abre [Finanzas](http://localhost:5179) con la misma sesión. El Compose de Finanzas incluye su API, su frontend y su base PostgreSQL local.
+Abrir el [portal LESGO](http://localhost:8081), iniciar sesión con el correo y la contraseña de una cuenta de empleado de RRHH con acceso a Finanzas y seleccionar **Finanzas**. El portal abre [Finanzas](http://localhost:5179) con la misma sesión. El Compose de Finanzas incluye su API, su frontend y su base PostgreSQL local.
+
+El usuario `admin` de demostración puede abrir el selector de módulos. Si lo usaste, cierra la sesión en LESGO antes de entrar a Finanzas con tu cuenta de empleado. Para consultar el correo de una cuenta habilitada, desde RRHH abre **Usuarios y roles**, filtra por **Finanzas** y marca **Mostrar solo usuarios con acceso a Finanzas**.
 
 | Rol de la cuenta de RRHH | Resultado esperado |
 | --- | --- |

@@ -36,9 +36,7 @@ La API expone `GET /api/finanzas/cuentas-cobrar`,
 **Nota técnica:** `finanzas.cuenta_financiera` opera con una única caja,
 restringida a `id_cuenta = 1`.
 
-La vista inicial presenta el dashboard del mockup con indicadores y un gráfico
-mensual de demostración; los datos se reemplazarán por información de la API
-cuando el backend esté disponible.
+El dashboard consulta `/api/finanzas/dashboard` y muestra los ingresos, los egresos y el flujo neto de caja de los últimos 12 meses, incluido el mes en curso.
 
 ## Requisitos
 

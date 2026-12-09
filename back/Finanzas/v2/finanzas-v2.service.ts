@@ -224,5 +224,32 @@ export class FinanzasV2Service {
       return caja;
     });
   }
+
+  resumenDashboard() {
+    return this.operation(async () => {
+      const [resumen] = await this.db.query(`
+        WITH periodo AS (
+          SELECT date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE $1::text) AS mes_actual
+        ), mensual AS (
+          SELECT mes,
+            COALESCE(SUM(m.monto) FILTER (WHERE m.tipo_flujo = 'ingreso'), 0) AS ingresos,
+            COALESCE(SUM(m.monto) FILTER (WHERE m.tipo_flujo = 'egreso'), 0) AS egresos
+          FROM periodo
+          CROSS JOIN LATERAL generate_series(mes_actual - INTERVAL '11 months', mes_actual, INTERVAL '1 month') AS meses(mes)
+          LEFT JOIN finanzas.movimiento_financiero m ON m.id_cuenta = 1
+            AND m.fecha_movimiento >= (mes AT TIME ZONE $1::text)
+            AND m.fecha_movimiento < ((mes + INTERVAL '1 month') AT TIME ZONE $1::text)
+            AND m.fecha_movimiento <= CURRENT_TIMESTAMP
+          GROUP BY mes
+        )
+        SELECT SUM(ingresos)::text AS ingresos, SUM(egresos)::text AS egresos,
+          (SUM(ingresos) - SUM(egresos))::text AS flujo_neto,
+          json_agg(json_build_object('mes', to_char(mes, 'YYYY-MM'),
+            'ingresos', ingresos::text, 'egresos', egresos::text) ORDER BY mes) AS meses
+        FROM mensual`, ['America/Santiago']);
+      return resumen;
+    });
+  }
+
   movimientos() { return this.operation(() => this.db.query('SELECT * FROM finanzas.movimiento_financiero ORDER BY id_mov_fin DESC')); }
 }

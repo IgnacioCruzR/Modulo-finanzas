@@ -18,7 +18,7 @@ export class RrhhClient {
     const cuenta = tablero.account as { source?: unknown; id?: unknown; employeeId?: unknown; username?: unknown; role?: unknown; roles?: unknown } | undefined;
     if (cuenta?.source !== 'db' || typeof cuenta.id !== 'number' || !Number.isSafeInteger(cuenta.id)
       || cuenta.id < 1 || cuenta.employeeId !== cuenta.id || typeof cuenta.username !== 'string' || !cuenta.username) {
-      throw new UnauthorizedException('Se requiere una cuenta de empleado de RRHH.');
+      throw new UnauthorizedException('Vuelve al portal LESGO, cierra sesión e inicia con el correo y la contraseña de una cuenta de empleado activa con acceso a Finanzas.');
     }
     const roles = Array.isArray(cuenta.roles) && cuenta.roles.length ? cuenta.roles : [cuenta.role];
     return {

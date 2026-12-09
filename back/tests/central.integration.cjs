@@ -41,6 +41,17 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       await req('/pagos', undefined, 404);
       await req('/operaciones/1/ejecutar', {}, 404);
     });
+    await t.test('dashboard agrupa los últimos doce meses y suma solo movimientos de caja', async () => {
+      const { ingresos, egresos, flujo_neto, meses } = await req('/dashboard');
+      const { mes } = await scalar("SELECT to_char(NOW() AT TIME ZONE 'America/Santiago', 'YYYY-MM') AS mes");
+      assert.equal(ingresos, '150000.00');
+      assert.equal(egresos, '120000.00');
+      assert.equal(flujo_neto, '30000.00');
+      assert.equal(meses.length, 12);
+      assert.equal(new Set(meses.map(item => item.mes)).size, 12);
+      assert.deepEqual(meses.at(-1), { mes, ingresos, egresos });
+      assert.ok(meses.slice(0, -1).every(item => item.ingresos === '0' && item.egresos === '0'));
+    });
     await t.test('las seis PK y las cinco FK centrales tienen las columnas y destinos correctos y están validadas', async () => {
       const centrales = ['cuenta_cobrar', 'cuenta_pagar', 'operacion_financiera', 'autorizacion_financiera', 'movimiento_financiero', 'cuenta_financiera'];
       const { rows } = await db.query(`
@@ -109,8 +120,10 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       await req('/operaciones', { monto: 101, id_cxc: Number(cxc.id_cxc) }, 409);
     });
     await t.test('aprobar ejecuta en una llamada; método obligatorio solo al ejecutar', async () => {
+      const resumenAntes = await req('/dashboard');
       const op = await req('/operaciones', { id_cxc: Number(cxc.id_cxc), id_cxp: null, monto: 50 }, 201);
       assert.equal(op.metodo_pago, null);
+      assert.deepEqual(await req('/dashboard'), resumenAntes);
       await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'aprobada' }, 400);
       assert.equal((await req('/operaciones/' + op.id_operacion)).autorizacion, null);
       finalizada = await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'aprobada', metodo_pago: 'transferencia' });
@@ -118,6 +131,10 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       assert.equal(finalizada.movimiento.monto, '50.00');
       assert.equal(finalizada.autorizacion.decision, 'aprobada');
       assert.equal((await req('/cuentas-cobrar/' + cxc.id_cxc)).saldo_pendiente, '50.00');
+      const resumenDespues = await req('/dashboard');
+      assert.equal(resumenDespues.ingresos, '150050.00');
+      assert.equal(resumenDespues.egresos, resumenAntes.egresos);
+      assert.equal(resumenDespues.flujo_neto, '30050.00');
       await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'aprobada' }, 409);
     });
     await t.test('rechazo exige motivo y no mueve caja', async () => {

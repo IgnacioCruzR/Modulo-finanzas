@@ -32,8 +32,7 @@ Desde la raíz, ejecuta el script para levantar la API, el frontend y PostgreSQL
 Frontend en `http://localhost:5179` y API en `http://localhost:5179/api/finanzas`.
 
 La API usa JWT y roles de usuario. El receptor común de eventos y los fixtures se habilitan en el entorno local autorizado.
-Dashboard, reportes y configuración conservan sus demostraciones. Gestión de caja
-usa la API y PostgreSQL.
+El dashboard y la gestión de caja consultan los movimientos registrados en PostgreSQL. Reportes y configuración presentan datos de demostración.
 
 ## Pruebas
 ```powershell

@@ -8,7 +8,7 @@ const login = async (username, password) => {
 };
 test('US10 + US14: JWT requerido, cajero sin aprobación y administrador con identidad verificable', async () => {
   assert.equal((await fetch(base + '/api/finanzas/salud')).status, 200);
-  for (const path of ['/api/finanzas/operaciones', '/api/finanzas/eventos-recibidos/compras/prueba']) {
+  for (const path of ['/api/finanzas/dashboard', '/api/finanzas/operaciones', '/api/finanzas/eventos-recibidos/compras/prueba']) {
     assert.equal((await fetch(base + path)).status, 401);
     assert.equal((await fetch(base + path, { headers: { Authorization: 'Bearer invalido' } })).status, 401);
   }
@@ -17,6 +17,7 @@ test('US10 + US14: JWT requerido, cajero sin aprobación y administrador con ide
   assert.equal(cajero.status, 200);
   const headers = { Authorization: 'Bearer ' + cajero.datos.access_token, 'Content-Type': 'application/json' };
   assert.equal((await fetch(base + '/api/finanzas/operaciones', { headers })).status, 200);
+  assert.equal((await fetch(base + '/api/finanzas/dashboard', { headers })).status, 200);
   assert.equal((await fetch(base + '/api/finanzas/operaciones/1/decision', { method: 'POST', headers, body: '{"decision":"aprobada"}' })).status, 403);
   assert.equal((await fetch(base + '/api/finanzas/eventos-recibidos/compras/prueba', { headers })).status, 403);
   const admin = await login('admin', 'Admin123!');

@@ -81,5 +81,7 @@ export class FinanzasV2Controller {
   @Roles(Role.ADMIN, Role.CAJERO)
   @Get('caja/saldo') saldo() { return this.service.saldo(); }
   @Roles(Role.ADMIN, Role.CAJERO)
+  @Get('dashboard') dashboard() { return this.service.resumenDashboard(); }
+  @Roles(Role.ADMIN, Role.CAJERO)
   @Get('movimientos') movimientos() { return this.service.movimientos(); }
 }
