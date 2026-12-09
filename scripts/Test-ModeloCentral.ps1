@@ -104,6 +104,20 @@ try {
   Invoke-TaskDocker cp back/tests/tomas-seed.expected.json "${taskApi}:/app/tests/tomas-seed.expected.json"
   Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e $taskTokenEnv $taskApi node --test /app/tests/tomas-seed.integration.cjs
   Invoke-TaskDocker run --rm --network $taskNetwork -e "FINANZAS_TEST_API=http://${taskApi}:3000" -e $taskTokenEnv $taskFrontImage sh -c 'node_modules/.bin/esbuild src/features/payments/cash.api.ts --bundle --platform=node --format=cjs --outfile=/tmp/cash-client.cjs && node --test tests/tomas-seed-query.cjs'
+  # El reinicio de la API para CRM también detiene el simulador de Postventa.
+  Invoke-TaskDocker cp back/tests/crm.integration.cjs "${taskApi}:/app/tests/crm.integration.cjs"
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e CRM_SIN_MIGRACION=1 $taskApi node --test /app/tests/crm.integration.cjs
+  Invoke-TaskSql erp_local 'database/local/sql/15_seguimientos_crm.sql'
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node --test /app/tests/crm.integration.cjs
+  Invoke-TaskDocker restart $taskApi
+  $taskReady=$false
+  for ($attempt=0; $attempt -lt 30; $attempt++) {
+    & docker exec $taskApi node -e "fetch('http://127.0.0.1:3000/api/finanzas/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" *> $null
+    if ($LASTEXITCODE -eq 0) { $taskReady=$true; break }
+    Start-Sleep -Seconds 1
+  }
+  if (!$taskReady) { throw 'La API no respondió al reiniciar para la prueba de CRM.' }
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e CRM_TRAS_REINICIO=1 $taskApi node --test /app/tests/crm.integration.cjs
   Write-Output 'Pruebas completadas: migración, API, cliente React, concurrencia y seed repetible.'
 }
 finally {

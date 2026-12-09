@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { CrmNotifications, cerrarSesionNotificaciones } from '../../features/notifications/CrmNotifications';
 
 export type FinancePage = 'Dashboard' | 'Registro de pagos' | 'Registrar pago' | 'Emisión de informes' | 'Configuraciones';
 
@@ -71,7 +72,6 @@ function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
       return (
         <svg {...common}>
           <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Zm-8 12h4" />
-          <circle cx="19" cy="5" r="2" fill="#c71f1a" stroke="none" />
         </svg>
       );
     case 'logout':
@@ -148,18 +148,16 @@ export function FinanceLayout({
               type="button"
               aria-label="Notificaciones"
               aria-expanded={notificationsOpen}
+              aria-controls={notificationsOpen ? 'crm-notifications' : undefined}
               onClick={() => setNotificationsOpen((isOpen) => !isOpen)}
             >
               <Icon name="bell" size={22} />
               <span className="action-label">Notificaciones</span>
             </button>
-            {notificationsOpen && (
-              <div className="notification-popover" role="status">
-                No tienes notificaciones nuevas.
-              </div>
-            )}
+            {notificationsOpen && <CrmNotifications />}
           </div>
-          <button className="header-action" type="button" aria-label="Cerrar sesión">
+          <button className="header-action" type="button" aria-label="Cerrar sesión"
+            onClick={() => { cerrarSesionNotificaciones(); setNotificationsOpen(false); }}>
             <Icon name="logout" size={21} />
             <span className="action-label">Cerrar sesión</span>
           </button>

@@ -2,6 +2,9 @@ import { ArgumentsHost, Catch, HttpException } from '@nestjs/common';
 import { BaseExceptionFilter, HttpAdapterHost } from '@nestjs/core';
 
 export const RUTA_RECEPCION_EVENTOS = 'api/finanzas/integracion/eventos';
+export const RUTA_RECEPCION_CRM = 'api/finanzas/integracion/crm/seguimientos';
+export const JSON_UTF8 = /^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/i;
+const RUTAS_RECEPCION = new Set([`/${RUTA_RECEPCION_EVENTOS}`, `/${RUTA_RECEPCION_CRM}`]);
 
 const ERRORES_HTTP: Partial<Record<number, { codigo: string; message: string }>> = {
   400: { codigo: 'FORMATO_INVALIDO', message: 'El cuerpo debe ser un sobre de evento ERP válido.' },
@@ -20,7 +23,7 @@ export class ErroresRecepcionEventosFilter extends BaseExceptionFilter {
 
   override catch(error: unknown, host: ArgumentsHost) {
     const { method, path } = host.switchToHttp().getRequest<{ method: string; path: string }>();
-    if (method !== 'POST' || path.toLowerCase().replace(/\/$/, '') !== `/${RUTA_RECEPCION_EVENTOS}`) {
+    if (method !== 'POST' || !RUTAS_RECEPCION.has(path.toLowerCase().replace(/\/$/, ''))) {
       return super.catch(error, host);
     }
 

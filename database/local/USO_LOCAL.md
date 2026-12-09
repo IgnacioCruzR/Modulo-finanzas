@@ -74,6 +74,14 @@ Get-Content -Raw -Encoding utf8 database/local/sql/11_evento_inbox.sql | docker 
 
 La reversa `11_evento_inbox.down.sql` elimina el Inbox vacío. PostgreSQL rechaza la reversa cuando hay recepciones confirmadas para conservar su historial de idempotencia. [Receptor común](../../back/Finanzas/v2/README.md#receptor-común-de-eventos-erp)
 
+Para habilitar los seguimientos administrativos de CRM en la base local, aplicar la migración 15 después de la 11.
+
+```powershell
+Get-Content -Raw -Encoding utf8 database/local/sql/15_seguimientos_crm.sql | docker exec -i finanzas-postgres-local psql -U erp_user -d erp_local -v ON_ERROR_STOP=1
+```
+
+La campana de Finanzas muestra los seguimientos al iniciar sesión con una cuenta de rol `ADMIN`. [Contrato de CRM](../../docs/CONTRATO_INTEGRACION_CRM.md)
+
 Después de la 11, aplicar la migración 12 para vincular los reembolsos a sus cobros originales.
 
 ```powershell

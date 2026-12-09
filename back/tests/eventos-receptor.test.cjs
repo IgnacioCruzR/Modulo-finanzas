@@ -9,6 +9,7 @@ const { FinanzasV2Module } = require('../dist/Finanzas/v2/finanzas-v2.module');
 const { PROCESADOR_EVENTOS_ERP } = require('../dist/Finanzas/v2/eventos/eventos-receptor.port');
 
 const ruta = '/api/finanzas/integracion/eventos';
+const rutaCrm = '/api/finanzas/integracion/crm/seguimientos';
 const evento = () => ({
   id_evento: '6f1d2c9a-3b7e-4c11-9a0e-5d2f8b7c4e21', tipo: 'cobro.confirmado', version: 1,
   fecha: '2026-12-01T10:00:05-03:00', fuente: 'ecommerce',
@@ -156,6 +157,21 @@ test('el guard bloquea la ruta fuera del entorno autorizado aunque exista un pro
     await comprobarError(await post(JSON.stringify(evento())), 403, 'NO_AUTORIZADO');
   }
   comprobarSinEfectos(db, procesar);
+});
+
+test('CRM reutiliza el bloqueo local y nunca usa los encabezados como identidad', async t => {
+  const { config, post, db } = await iniciar(t);
+  const local = { ...config };
+  for (const cambio of [
+    { APP_ENV: 'production' }, { MOCK_AUTH_ENABLED: 'false' },
+    { DB_HOST: 'base-externa.example' }, { DB_NAME: 'otra_base' },
+  ]) {
+    Object.assign(config, local, cambio);
+    await comprobarError(await post('{}', { path: rutaCrm, headers: { 'X-Servicio-Id': 'crm' } }), 403, 'NO_AUTORIZADO');
+  }
+  Object.assign(config, local);
+  await comprobarError(await post('{', { path: rutaCrm }), 400, 'FORMATO_INVALIDO');
+  comprobarSinEfectos(db);
 });
 
 test('el módulo conserva rutas anteriores y sus formatos de respuesta', async t => {

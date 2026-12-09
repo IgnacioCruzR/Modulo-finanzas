@@ -21,6 +21,7 @@ SCRUM-71 define el contrato JSON de los eventos que Finanzas recibe y publica. L
 | Entrada | `compras` | `factura.validada` | 1 | Sobre propuesto. `datos` es `FacturaValidadaEntrada`, cuerpo plano del POST actual de facturas validadas. |
 | Entrada | `compras` | `pago.solicitado` | 1 | Sobre propuesto. `datos` es `SolicitudPagoEntrada`, cuerpo plano del POST actual de solicitudes de pago. |
 | Entrada | `postventa` | `reembolso.solicitado` | 1 | Operativo en local. `ReembolsoSolicitadoDatos` solicita una operación pendiente con cargo a un cobro original ejecutado. |
+| Entrada | `crm` | `seguimiento.creado` | 1 | Notificación administrativa recibida por una ruta dedicada con adaptación del contrato externo. [Contrato de CRM](CONTRATO_INTEGRACION_CRM.md) |
 | Salida | `finanzas` | `pago.solicitado` | 1 | Outbox implementado al registrar la operación. `datos.estado` es `pendiente`. |
 | Salida | `finanzas` | `pago.rechazado` | 1 | Outbox implementado al rechazar la operación. `datos.estado` es `rechazada`. |
 | Salida | `finanzas` | `pago.ejecutado` | 1 | Outbox implementado al ejecutar la operación. `datos.estado` es `ejecutada`. |
