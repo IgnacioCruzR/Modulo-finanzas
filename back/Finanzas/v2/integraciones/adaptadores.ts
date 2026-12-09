@@ -1,5 +1,6 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { RrhhClient } from '../../../auth/rrhh.client';
 import { esEntornoLocal } from '../entorno-local';
 import type { ReembolsoPostventa } from '../contratos/integracion-postventa.contrato';
 import { AdaptadorReferencia, RecursoExterno } from './adaptador-referencia';
@@ -51,10 +52,13 @@ function configurarAdaptador<T = never>(config: ConfigService, fuente: typeof FU
 }
 
 export function crearAdaptadoresReferencias(config: ConfigService): AdaptadoresReferencias {
+  const rrhh = new RrhhClient(config);
   return {
     venta: configurarAdaptador(config, FUENTES.venta),
     orden_compra: configurarAdaptador(config, FUENTES.orden_compra),
     reembolso: configurarAdaptador(config, FUENTES.reembolso, PuenteReembolso),
-    usuario: configurarAdaptador(config, FUENTES.usuario),
+    usuario: rrhh.habilitado
+      ? { async consultar(id) { return await rrhh.puedeAutorizarSistema(id) ? 'valida' : 'no_habilitada'; } }
+      : configurarAdaptador(config, FUENTES.usuario),
   };
 }

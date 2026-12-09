@@ -1,15 +1,49 @@
 # Uso local
+
+## Presentación con RRHH
+
+Con Docker Desktop y el entorno habitual de RRHH en ejecución, Finanzas encuentra la API en `3002` y el portal en `8081`. La sesión del portal permite consultar los permisos vigentes de la cuenta. El script genera la contraseña del PostgreSQL local de Finanzas en `.env.presentacion` si falta.
+
+Desde Finanzas, ejecutar:
+
+```powershell
+.\scripts\Iniciar-Presentacion.ps1
+```
+
+Abrir el [portal LESGO](http://localhost:8081), iniciar sesión con una cuenta de empleado de RRHH y seleccionar **Finanzas**. El portal abre [Finanzas](http://localhost:5179) con la misma sesión. El Compose de Finanzas incluye su API, su frontend y su base PostgreSQL local.
+
+| Rol de la cuenta de RRHH | Resultado esperado |
+| --- | --- |
+| `JEFE_FINANZAS` | Puede consultar y decidir movimientos de caja. |
+| `ANALISTA_FINANZAS` | Puede consultar y solicitar movimientos. |
+| `ANALISTA_VENTAS` sin roles de Finanzas | Finanzas responde `403` si se usa esa sesión. |
+
+Los cobros automáticos con tarjeta verifican su autorizador de sistema mediante `RRHH_MODULE_API_KEY` cuando RRHH ya tiene una clave para Finanzas.
+
+Para la presentación, conservar el archivo `.env.presentacion` y las imágenes y ejecutar el siguiente comando. Docker reutiliza las imágenes locales sin descargar ni compilar.
+
+```powershell
+.\scripts\Iniciar-Presentacion.ps1 -SinCompilar
+```
+
+Si RRHH se publica en otra dirección, ajustar `RRHH_API_URL` y `RRHH_PORTAL_URL` en `.env.presentacion`. Usar una URL accesible desde el contenedor para la API y una URL accesible desde el navegador para el portal. Si cambia `PRESENTACION_FINANZAS_PORT`, ajustar también el destino de Finanzas en el portal de RRHH. Volver a compilar el frontend cuando cambie la URL que incorpora.
+
+Para detener el entorno y conservar sus datos:
+
+```powershell
+docker compose --env-file .env.presentacion stop
+```
 ## Base compartida del profesor (Neon)
 Completa `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` y `JWT_SECRET` en el
 `.env` privado.
 Mantén `DB_SSL=true`, `APP_ENV=production`, `MOCK_AUTH_ENABLED=false` e
-`INTEGRATION_MODE=http` para Neon. El Compose principal inicia la API y el frontend.
+`INTEGRATION_MODE=http` para Neon. Inicia la API directamente para cargar ese `.env`.
 
 ```powershell
-docker compose up -d --build --wait
+npm.cmd run start:dev --prefix back
 ```
 
-El frontend sigue en localhost:8080. Con Neon, `/api/finanzas/salud` comprueba la
+Con Neon, `/api/finanzas/salud` comprueba la
 conexión a la base compartida `si2_22026`, esquema `finanzas`. El administrador y
 las referencias de prueba están restringidos al entorno local. Mantén el archivo
 fuera de Git. Los pasos de migración y seeders de esta guía corresponden a las
@@ -21,17 +55,16 @@ Si tu red requiere una CA para npm, guarda el certificado en `.npm-ca.local` y
 construye las imágenes con el secreto de BuildKit desde la raíz.
 
 ```powershell
-docker build --secret id=npm_ca,src=.npm-ca.local -t finanzas-local-api ./back
-docker build --secret id=npm_ca,src=.npm-ca.local -t finanzas-local-frontend ./front
-docker compose up -d --no-build --wait
+docker build --secret id=npm_ca,src=.npm-ca.local -t lesgo-presentacion-api ./back
+docker build --secret id=npm_ca,src=.npm-ca.local --build-arg VITE_RRHH_PORTAL_URL=http://localhost:8081 -t lesgo-presentacion-frontend ./front
+.\scripts\Iniciar-Presentacion.ps1 -SinCompilar
 ```
 
 `.npm-ca.local` queda fuera de Git y se monta como secreto durante el build.
 
-## Arranque local
+## Recuperar un volumen local anterior
 
-Compose usa la base externa. Para recuperar una instalación local anterior,
-monta el volumen existente en un contenedor PostgreSQL separado. La configuración
+Monta el volumen anterior en un contenedor PostgreSQL separado. La configuración
 anterior de este equipo se conserva en `.env.local`.
 
 ```powershell

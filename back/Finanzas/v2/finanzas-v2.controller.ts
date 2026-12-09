@@ -41,6 +41,11 @@ export class FinanzasSaludController {
 @Controller('api/finanzas')
 export class FinanzasV2Controller {
   constructor(private readonly service: FinanzasV2Service) {}
+  @Roles(Role.ADMIN, Role.CAJERO)
+  @Get('sesion') sesion(@Req() req: { user: { id: number; username: string; role: Role } }) {
+    const { id, username, role } = req.user;
+    return { id, username, role };
+  }
   @Roles(Role.ADMIN)
   @Get('usuario') usuario(@Req() req: { user: { id: number; username: string; email: string; role: Role } }) { return req.user; }
   @Roles(Role.ADMIN, Role.CAJERO)
@@ -68,8 +73,8 @@ export class FinanzasV2Controller {
   }
   @Roles(Role.ADMIN)
   @Post('operaciones/:id/decision') @HttpCode(200)
-  decidir(@Param('id', IdFinanzasPipe) id: string, @Body() d: DecisionOperacionDto, @Req() req: { user: { id: number } }) {
-    return this.service.decidirOperacion(id, d, req.user.id);
+  decidir(@Param('id', IdFinanzasPipe) id: string, @Body() d: DecisionOperacionDto, @Req() req: { user: { id: number; origen?: 'rrhh' } }) {
+    return this.service.decidirOperacion(id, d, req.user.id, req.user.origen === 'rrhh');
   }
   @Roles(Role.ADMIN, Role.CAJERO)
   @Get('caja/saldo') saldo() { return this.service.saldo(); }

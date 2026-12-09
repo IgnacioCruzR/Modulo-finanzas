@@ -20,16 +20,13 @@ La migración incremental 08 agrega tres tablas de integración: `factura_provee
 
 ## Docker
 
-Desde la raíz, completa el `.env` con la conexión a PostgreSQL externo y la
-clave `JWT_SECRET`. Compose arranca la API y el frontend. [Configuración de la conexión](database/local/USO_LOCAL.md#base-compartida-del-profesor-neon)
+Desde la raíz, ejecuta el script para levantar la API, el frontend y PostgreSQL local de Finanzas. RRHH se inicia desde su propio repositorio. [Configuración local](database/local/USO_LOCAL.md#presentación-con-rrhh)
 
 ```powershell
-docker compose up -d --build --wait
+.\scripts\Iniciar-Presentacion.ps1
 ```
 
-Frontend: http://localhost:8080. API: http://localhost:3000/api/finanzas.
-La guía también documenta cómo construir con una CA de npm y recuperar el volumen
-local. [Guía de Docker y PostgreSQL](database/local/USO_LOCAL.md)
+Frontend en `http://localhost:5179` y API en `http://localhost:5179/api/finanzas`.
 
 La API usa JWT y roles de usuario. El receptor común de eventos y los fixtures se habilitan en el entorno local autorizado.
 Dashboard, reportes y configuración conservan sus demostraciones. Gestión de caja

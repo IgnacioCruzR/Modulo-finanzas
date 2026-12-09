@@ -175,11 +175,11 @@ export class FinanzasV2Service {
     return this.operation(() => transaccion ? guardar(transaccion) : this.db.transaction('READ COMMITTED', guardar));
   }
 
-  decidirOperacion(id: string, d: DecisionOperacionDto, autorizador: number) {
+  decidirOperacion(id: string, d: DecisionOperacionDto, autorizador: number, verificadoPorRrhh = false) {
     if (d.decision === 'rechazada' && !d.observacion?.trim()) throw new BadRequestException('Debes indicar el motivo del rechazo.');
     if (d.decision === 'rechazada' && d.metodo_pago !== undefined) throw new BadRequestException('El rechazo no recibe método de pago.');
     return this.operation(async () => {
-      await this.externos.validar('usuario', autorizador);
+      if (!verificadoPorRrhh) await this.externos.validar('usuario', autorizador);
       const [o] = await this.db.query('SELECT * FROM finanzas.operacion_financiera WHERE id_operacion=$1', [id]);
       if (!o) throw new NotFoundException('Operación no encontrada.');
       if (o.estado !== 'pendiente') throw new ConflictException('La operación ya tiene una decisión.');

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useFinanceSession } from '../../app/FinanceSession';
 import { FinanceLayout, type FinancePage } from '../../shared/layout/FinanceLayout';
 import { createCashMovement, decideCashMovement, listCashMovements, type MetodoPago } from './cash.api';
 import type {
@@ -19,7 +20,6 @@ const dateFormat = new Intl.DateTimeFormat('es-CL');
 const origins: MovementOrigin[] = ['Ventas', 'Compras', 'Reembolsos'];
 const directions: MovementDirection[] = ['Ingreso', 'Egreso'];
 const statusOptions: MovementStatus[] = ['Pendiente', 'Autorizado', 'Rechazado'];
-const demoAdministrator = 'Administrador 1 · entorno local';
 
 function formatDate(value: string) {
   return dateFormat.format(new Date(`${value}T12:00:00`));
@@ -76,11 +76,13 @@ function CashModal({ title, onClose, children }: { title: string; onClose: () =>
 
 function MovementDetails({
   movement,
+  canDecide,
   onClose,
   onAuthorize,
   onReject,
 }: {
   movement: CashMovement;
+  canDecide: boolean;
   onClose: () => void;
   onAuthorize: (movement: CashMovement) => void;
   onReject: (movement: CashMovement) => void;
@@ -108,7 +110,7 @@ function MovementDetails({
       </dl>
       <p className="cash-modal-notice"><span aria-hidden="true">i</span> Aprobar registra inmediatamente la ejecución en la caja local del ERP. No realiza transferencias bancarias.</p>
       <div className="cash-modal-actions">
-        {movement.status === 'Pendiente' ? <>
+        {movement.status === 'Pendiente' && canDecide ? <>
           <button type="button" className="cash-button danger-outline" onClick={() => onReject(movement)}>Rechazar solicitud</button>
           <button type="button" className="cash-button success" onClick={() => onAuthorize(movement)}>Autorizar movimiento</button>
         </> : <button type="button" className="cash-button secondary" onClick={onClose}>Cerrar</button>}
@@ -118,6 +120,8 @@ function MovementDetails({
 }
 
 function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) => void }) {
+  const session = useFinanceSession();
+  const canDecide = !session || session.role === 'ADMIN';
   const [movements, setMovements] = useState<CashMovement[]>([]);
   const [loading, setLoading] = useState(true);
   const [storageError, setStorageError] = useState('');
@@ -297,10 +301,10 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
             <h1>Autorización de movimientos</h1>
             <p className="cash-subtitle">Revisa y autoriza las entradas y salidas de dinero del ERP LESGO.</p>
           </div>
-          <div className="cash-header-badges"><span className="cash-mode-badge">Entorno local</span><span className="cash-role-badge">{demoAdministrator}</span></div>
+          <div className="cash-header-badges"><span className="cash-mode-badge">Entorno local</span><span className="cash-role-badge">{session ? (canDecide ? 'Jefatura de Finanzas' : 'Operador de Finanzas') : 'Administrador 1 · entorno local'}</span></div>
         </header>
 
-        <div className="cash-disclaimer" role="note"><span aria-hidden="true">i</span><p><strong>Caja local del ERP.</strong> Aprobar ejecuta la operación y actualiza los saldos en PostgreSQL. No se realizan transferencias bancarias. La identidad y las referencias externas son de prueba.</p></div>
+        <div className="cash-disclaimer" role="note"><span aria-hidden="true">i</span><p><strong>Caja local del ERP.</strong> Aprobar ejecuta la operación y actualiza los saldos en PostgreSQL. Los movimientos simulan transferencias bancarias. {session ? 'RRHH verifica la identidad y los permisos.' : 'La identidad y las referencias externas son de prueba.'}</p></div>
 
         {storageError && <div className="cash-alert error" role="alert"><span>{storageError}</span><button type="button" onClick={refresh}>Reintentar</button></div>}
         {feedback && <div className={`cash-alert ${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}><span>{feedback.message}</span><button type="button" aria-label="Cerrar notificación" onClick={() => setFeedback(null)}>×</button></div>}
@@ -364,7 +368,7 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
         <p className="cash-security-note">Administrador 1 es un usuario de prueba local. Las decisiones se validan y registran en el backend.</p>
       </main>
 
-      {selectedMovement && <MovementDetails movement={selectedMovement} onClose={() => setSelectedMovement(null)} onAuthorize={beginAuthorization} onReject={beginRejection} />}
+      {selectedMovement && <MovementDetails movement={selectedMovement} canDecide={canDecide} onClose={() => setSelectedMovement(null)} onAuthorize={beginAuthorization} onReject={beginRejection} />}
       {authorizationCandidate && <CashModal title="Aprobar y ejecutar operación" onClose={() => setAuthorizationCandidate(null)}>
         <div className="decision-summary"><div><span>ID</span><strong>{authorizationCandidate.id}</strong></div><div><span>Origen</span><strong>{authorizationCandidate.origin}</strong></div><div><span>Tipo</span><DirectionBadge direction={authorizationCandidate.direction} /></div><div><span>Monto</span><strong>{currency.format(authorizationCandidate.amount)}</strong></div></div>
         <p className="decision-copy">Vas a <strong>aprobar y ejecutar</strong> esta operación. Se registrará el movimiento y se actualizarán los saldos dentro de una misma transacción.</p>

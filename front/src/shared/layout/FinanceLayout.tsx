@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react';
+import { rrhhPortal, useFinanceSession } from '../../app/FinanceSession';
+import { clearFinanceToken } from '../services/api/session-token';
 
 export type FinancePage = 'Dashboard' | 'Registro de pagos' | 'Registrar pago' | 'Emisión de informes' | 'Configuraciones';
 
@@ -115,6 +117,7 @@ export function FinanceLayout({
   children: ReactNode;
 }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const session = useFinanceSession();
 
   return (
     <div className={`dashboard-shell ${layoutClassName}`.trim()}>
@@ -140,7 +143,7 @@ export function FinanceLayout({
         <div className="header-actions">
           <button className="header-action" type="button" aria-label="Mi Perfil">
             <Icon name="user" size={21} />
-            <span className="action-label">Mi Perfil</span>
+            <span className="action-label">{session?.username ?? 'Mi Perfil'}</span>
           </button>
           <div className="notification-wrap">
             <button
@@ -159,9 +162,10 @@ export function FinanceLayout({
               </div>
             )}
           </div>
-          <button className="header-action" type="button" aria-label="Cerrar sesión">
+          <button className="header-action" type="button" aria-label={rrhhPortal ? 'Volver al portal LESGO' : 'Cerrar sesión'}
+            onClick={rrhhPortal ? () => { clearFinanceToken(); window.location.assign(rrhhPortal); } : undefined}>
             <Icon name="logout" size={21} />
-            <span className="action-label">Cerrar sesión</span>
+            <span className="action-label">{rrhhPortal ? 'Volver al portal' : 'Cerrar sesión'}</span>
           </button>
         </div>
       </header>

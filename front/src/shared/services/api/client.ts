@@ -1,3 +1,5 @@
+import { financeToken } from './session-token';
+
 // Cliente HTTP del módulo. Usa rutas relativas: en Docker Nginx reenvía /api/ a la API,
 // y en desarrollo (npm run dev) lo hace el proxy de vite.config.ts.
 const BASE = '/api/finanzas';
@@ -11,10 +13,15 @@ export class ApiError extends Error {
  
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
+  const token = financeToken();
   try {
     response = await fetch(`${BASE}${path}`, {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...init.headers },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init.headers,
+      },
     });
   } catch {
     throw new ApiError(0, 'No se pudo conectar con el servidor. Verifica que la API esté en ejecución.');

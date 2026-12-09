@@ -1,71 +1,61 @@
-# API y frontend conectados al PostgreSQL externo configurado en .env.
-name: finanzas-local
+name: lesgo-presentacion
 
 services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: erp_local
+      POSTGRES_USER: finanzas
+      POSTGRES_PASSWORD: ${PRESENTACION_DB_PASSWORD:?Ejecuta scripts/Iniciar-Presentacion.ps1}
+    volumes:
+      - finanzas-db:/var/lib/postgresql/data
+      - ./database/local/sql:/sql/finanzas:ro
+      - ./database/local/presentacion-finanzas.sql:/docker-entrypoint-initdb.d/01-finanzas.sql:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, finanzas, -d, erp_local]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
   api:
     build: ./back
-    restart: unless-stopped
     environment:
       API_HOST: 0.0.0.0
       PORT: 3000
-
-      # Conexión a PostgreSQL.
-      DB_HOST: ${DB_HOST:?Configura DB_HOST en .env}
-      DB_PORT: ${DB_PORT:-5432}
-      DB_NAME: ${DB_NAME:?Configura DB_NAME en .env}
-      DB_USER: ${DB_USER:?Configura DB_USER en .env}
-      DB_PASSWORD: ${DB_PASSWORD:?Configura DB_PASSWORD en .env}
-      DB_SCHEMA: ${DB_SCHEMA:-finanzas}
-      DB_SSL: ${DB_SSL:-true}
-
-      # Entorno e identidad.
-      APP_ENV: ${APP_ENV:-production}
-      MOCK_AUTH_ENABLED: ${MOCK_AUTH_ENABLED:-false}
-      JWT_SECRET: ${JWT_SECRET:?Configura JWT_SECRET en .env}
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
-
-      # Integraciones y autorización de cobros con tarjeta.
-      INTEGRATION_MODE: ${INTEGRATION_MODE:-http}
-      INTEGRATION_TIMEOUT_MS: ${INTEGRATION_TIMEOUT_MS:-5000}
-      INTEGRATION_VENTA_ADAPTER: ${INTEGRATION_VENTA_ADAPTER:-}
-      INTEGRATION_ORDEN_COMPRA_ADAPTER: ${INTEGRATION_ORDEN_COMPRA_ADAPTER:-}
-      INTEGRATION_REEMBOLSO_ADAPTER: ${INTEGRATION_REEMBOLSO_ADAPTER:-}
-      INTEGRATION_USUARIO_ADAPTER: ${INTEGRATION_USUARIO_ADAPTER:-}
-      INTEGRATION_VENTA_URL: ${INTEGRATION_VENTA_URL:-}
-      INTEGRATION_ORDEN_COMPRA_URL: ${INTEGRATION_ORDEN_COMPRA_URL:-}
-      INTEGRATION_REEMBOLSO_URL: ${INTEGRATION_REEMBOLSO_URL:-}
-      INTEGRATION_USUARIO_URL: ${INTEGRATION_USUARIO_URL:-}
-      ECOMMERCE_AUTORIZADOR_ID: ${ECOMMERCE_AUTORIZADOR_ID:-}
-
-      # Entrega de notificaciones.
-      OUTBOX_PUBLICADOR_ENABLED: ${OUTBOX_PUBLICADOR_ENABLED:-false}
-      OUTBOX_INTERVALO_MS: ${OUTBOX_INTERVALO_MS:-5000}
-      OUTBOX_LOTE: ${OUTBOX_LOTE:-20}
-      OUTBOX_MAX_INTENTOS: ${OUTBOX_MAX_INTENTOS:-10}
-      OUTBOX_TIMEOUT_MS: ${OUTBOX_TIMEOUT_MS:-5000}
-      OUTBOX_ESPERA_BASE_MS: ${OUTBOX_ESPERA_BASE_MS:-5000}
-      OUTBOX_COMPRAS_URL: ${OUTBOX_COMPRAS_URL:-}
-      OUTBOX_VENTAS_URL: ${OUTBOX_VENTAS_URL:-}
-      OUTBOX_POSTVENTA_URL: ${OUTBOX_POSTVENTA_URL:-}
-      OUTBOX_SECRETO: ${OUTBOX_SECRETO:-}
-    ports:
-      - "127.0.0.1:3000:3000"
+      APP_ENV: local
+      DB_HOST: postgres
+      DB_NAME: erp_local
+      DB_USER: finanzas
+      DB_PASSWORD: ${PRESENTACION_DB_PASSWORD}
+      DB_SSL: 'false'
+      RRHH_API_URL: ${RRHH_API_URL:-http://host.docker.internal:3002}
+      RRHH_MODULE_API_KEY: ${RRHH_MODULE_API_KEY:-}
+      INTEGRATION_MODE: local-fixtures
+      ECOMMERCE_AUTORIZADOR_ID: '1'
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/finanzas/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/finanzas/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
 
   frontend:
-    build: ./front
-    restart: unless-stopped
+    build:
+      context: ./front
+      args:
+        VITE_RRHH_PORTAL_URL: ${RRHH_PORTAL_URL:-http://localhost:8081}
     depends_on:
       api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8080:80"
+      - "127.0.0.1:${PRESENTACION_FINANZAS_PORT:-5179}:80"
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1/healthz']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  finanzas-db:

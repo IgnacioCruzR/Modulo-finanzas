@@ -1,0 +1,10 @@
+\ir /sql/finanzas/01_schema.sql
+\ir /sql/finanzas/02_operaciones.sql
+\ir /sql/finanzas/04_cuotas.sql
+\ir /sql/finanzas/06_modelo_central.sql
+\ir /sql/finanzas/08_integracion_compras.sql
+\ir /sql/finanzas/09_integracion_ecommerce.sql
+\ir /sql/finanzas/10_notificaciones_cobro.sql
+\ir /sql/finanzas/11_evento_inbox.sql
+\ir /sql/finanzas/12_reembolsos_postventa.sql
+\ir /sql/finanzas/07_seeders.sql

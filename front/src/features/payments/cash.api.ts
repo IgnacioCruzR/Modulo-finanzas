@@ -16,7 +16,7 @@ export function toMovement(o: OperacionApi): CashMovement {
   const decision: MovementDecision | null = o.autorizacion ? {
     status: status === 'Autorizado' ? 'Autorizado' : 'Rechazado',
     decidedAt: o.autorizacion.fecha_autorizacion,
-    decidedBy: 'Administrador ' + o.autorizacion.id_autorizador,
+    decidedBy: 'Autorizador #' + o.autorizacion.id_autorizador,
     reason: o.autorizacion.observacion, simulated: false,
   } : null;
   const reference = o.id_cxc ? 'Cuenta por cobrar #' + o.id_cxc : o.id_cxp ? 'Cuenta por pagar #' + o.id_cxp : 'Reembolso #' + o.id_reembolso;

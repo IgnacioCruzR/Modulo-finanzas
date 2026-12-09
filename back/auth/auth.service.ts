@@ -1,4 +1,5 @@
-import { Injectable, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+import { Injectable, NotFoundException, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
@@ -13,9 +14,11 @@ export class AuthService implements OnModuleInit {
     @InjectRepository(SecurityUser)
     private readonly users: Repository<SecurityUser>,
     private readonly jwt: JwtService,
+    private readonly config: ConfigService,
   ) {}
 
   async onModuleInit(): Promise<void> {
+    if (this.config.get('RRHH_API_URL')) return;
     await this.users.query('CREATE SCHEMA IF NOT EXISTS finanzas');
     await this.users.query(`
       CREATE TABLE IF NOT EXISTS finanzas.usuario_seguridad (
@@ -50,6 +53,7 @@ export class AuthService implements OnModuleInit {
   }
 
   async login(dto: LoginDto) {
+    if (this.config.get('RRHH_API_URL')) throw new NotFoundException('El inicio de sesión se realiza en RRHH.');
     const username = dto.username.trim();
     const user = await this.users.findOne({
       where: [{ username }, { email: username }],
