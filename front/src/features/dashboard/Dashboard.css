@@ -11,7 +11,7 @@
   min-height: 84px;
   display: flex;
   align-items: center;
-  gap: clamp(20px, 4vw, 60px);
+  gap: clamp(16px, 2vw, 32px);
   padding: 0 3.3%;
   background: #f33435;
   color: #fff;
@@ -455,7 +455,7 @@
   }
 }
 
-@media (max-width: 1300px) {
+@media (max-width: 1550px) {
   .action-label {
     position: absolute;
     width: 1px;

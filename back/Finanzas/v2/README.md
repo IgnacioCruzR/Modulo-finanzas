@@ -5,6 +5,7 @@ Prefijo: `/api/finanzas`. BIGINT y NUMERIC se devuelven como cadenas.
 | Método | Ruta | Uso |
 |---|---|---|
 | GET | /salud | Verifica el modelo activo y la conexión sin credenciales |
+| GET | /sesion | Identidad y rol del usuario autenticado |
 | GET | /usuario | Usuario administrador autenticado |
 | GET, POST | /cuentas-cobrar | Consultar o recibir una obligación de Ventas |
 | GET | /cuentas-cobrar/:id | Detalle |
@@ -15,6 +16,12 @@ Prefijo: `/api/finanzas`. BIGINT y NUMERIC se devuelven como cadenas.
 | POST | /operaciones/:id/decision | Rechazar o aprobar y ejecutar atómicamente |
 | GET | /caja/saldo | Vista de saldo |
 | GET | /movimientos | Movimientos confirmados |
+| GET | /eventos-recibidos/:emisor/:clave | Recepción persistida, resultado inicial y referencias financieras (migración 13) |
+| GET | /integracion/rrhh/estado | Estado de configuración y migración 14 |
+| GET | /integracion/rrhh/liquidaciones | Consulta las liquidaciones aprobadas en RRHH |
+| POST | /integracion/rrhh/sincronizar | Importa las aprobadas individualmente, sin duplicar |
+| POST | /integracion/rrhh/liquidaciones/:id/importar | Importa una liquidación de RRHH |
+| GET | /integracion/rrhh/liquidaciones/:id/resultado | Resultado financiero local y evidencia del autorizador RRHH |
 | POST | /integracion/compras/facturas-validadas | Recibir factura validada por Compras (idempotente) |
 | GET | /integracion/compras/facturas-validadas/:id_factura_compras | Factura y saldo disponible |
 | POST | /integracion/compras/solicitudes-pago | Solicitar el pago de una factura (idempotente) |
@@ -77,14 +84,28 @@ El autorizador viene de la sesión; no se admite en el cuerpo. Campos desconocid
 se rechazan. Una segunda decisión devuelve 409 y no duplica movimientos.
 
 Filtros de cuentas: estado y venta/orden_compra. De operaciones: estado
-(pendiente/rechazada/ejecutada) y origen (cobro/proveedor/reembolso).
+(pendiente/rechazada/ejecutada) y origen (cobro/proveedor/reembolso/remuneracion).
 
 Las creaciones devuelven `201` y las decisiones `200`. Las rutas de negocio
 devuelven `401` sin un JWT válido y `403` cuando el rol carece de permiso.
 
 ## Entorno
+La importación de liquidaciones requiere la migración 14 y las variables `RRHH_*` de `.env.example`.
+Desde Docker, el backend de RRHH local se consulta en `http://host.docker.internal:3002`.
+La sincronización y la integración están deshabilitadas por defecto. No aplicar
+migraciones ni arrancar contra Neon para probar; usar `scripts/Test-Rrhh.ps1`.
+El resultado queda en Finanzas y su Outbox. Con `RRHH_RESULTADOS_ENABLED=true`
+y `OUTBOX_PUBLICADOR_ENABLED=true` se envía con JWT de RRHH al receptor
+`/hr/liquidaciones/:id/resultado-financiero`, respetando el orden por operación.
+La cuenta configurada en `RRHH_USERNAME` debe tener un rol autorizado por RRHH
+para registrar resultados (no basta una cuenta de consulta).
+
+US14.1 y US14.3 requieren `13_idempotencia.sql` después de la migración 12. Las recepciones de
+Compras y E-Commerce comparten un servicio transaccional de idempotencia. Ver
+[diseño, claves y compatibilidad histórica](../../../docs/IDEMPOTENCIA_US14.md).
+
 Node 22 y PostgreSQL 17. Configuración .env en back/ o raíz; synchronize=false.
-El JWT se obtiene en `POST /auth/login` y se envía como `Authorization: Bearer <token>`. Salud informa `autenticacion: "jwt"`.
+En la presentación, la sesión proviene del portal de RRHH. La API consulta los roles vigentes y exige jefatura para decidir operaciones. En el modo autónomo, `POST /auth/login` y `POST /api/auth/login` emiten un JWT local. Salud informa `autenticacion: "jwt"`.
 El receptor común requiere además `MOCK_AUTH_ENABLED=true`, `APP_ENV=local` o `test`, y la base `erp_local` en `localhost`, `127.0.0.1`, `::1`, `postgres` o `db`. La variable habilita la ruta local. El guard global sigue verificando el token.
 
 ## Validación externa

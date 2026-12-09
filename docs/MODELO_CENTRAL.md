@@ -17,6 +17,16 @@ La migración incremental 08 agrega `factura_proveedor`, `solicitud_pago` y
 La migración 09 agrega `cobro_ecommerce` (1 FK interna más), descrita en
 [CONTRATO_INTEGRACION_ECOMMERCE.md](CONTRATO_INTEGRACION_ECOMMERCE.md#7-migración-incremental-09).
 Las seis tablas centrales y sus reglas no cambian.
+Desde la migración 14, la operación admite un cuarto origen exclusivo:
+`id_remuneracion`, FK a `remuneracion_rrhh`. Agrega una FK adicional desde las
+tablas centrales y `autorizacion_rrhh` conserva la identidad laboral verificada.
+Las cinco relaciones originales siguen intactas. La aprobación usa la misma
+función atómica de egreso y exige monto completo, fecha habilitada y evidencia RRHH.
+No se transforman operaciones históricas ni se reutiliza el origen reembolso.
+US10 incorpora además `usuario_seguridad` para la autenticación local del módulo;
+no altera las cinco FK centrales. Ver [integración de ramas](INTEGRACION_RAMAS.md).
+La migración 13 agrega `procesamiento_externo` y `evento_recibido` para US14,
+con cinco FK adicionales en el esquema. Ver [diseño de idempotencia](IDEMPOTENCIA_US14.md).
 
 Las PK son BIGINT IDENTITY; importes NUMERIC(15,2); fechas de cuentas DATE y
 fechas de operaciones TIMESTAMPTZ. Las cinco FK son internas. No hay maestros
@@ -59,7 +69,7 @@ Para volver atrás se restaura el dump en otra base y se verifica antes de susti
 la base de trabajo; no hay una migración inversa que reconstruya cuotas perdidas.
 
 01, 02 y 04 permanecen como historial de instalación. Una base nueva aplica
-01 → 02 → 04 → 06 → 08 → 09 → 10 y termina con seis tablas centrales y cuatro de integración
+01 → 02 → 04 → 06 → 08 → 09 → 10 → 11 y termina con seis tablas centrales y seis de integración
 (10 solo reemplaza funciones). No reaplicar scripts anteriores a 06
 sobre una base migrada. No repetir 06: los renombres identifican su aplicación.
 

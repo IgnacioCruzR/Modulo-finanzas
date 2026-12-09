@@ -38,5 +38,5 @@ export class DecisionOperacionDto {
 }
 export class FiltrosOperacionDto {
   @IsOptional() @IsIn(ESTADOS_OPERACION) estado?: string;
-  @IsOptional() @IsIn(['cobro', 'proveedor', 'reembolso']) origen?: 'cobro' | 'proveedor' | 'reembolso';
+  @IsOptional() @IsIn(['cobro', 'proveedor', 'reembolso', 'remuneracion']) origen?: 'cobro' | 'proveedor' | 'reembolso' | 'remuneracion';
 }

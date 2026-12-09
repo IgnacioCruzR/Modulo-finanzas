@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { rrhhPortal, useFinanceSession } from '../../app/FinanceSession';
 import { clearFinanceToken } from '../services/api/session-token';
+import { currentSession, setSession } from '../services/api/session';
 
 export type FinancePage = 'Dashboard' | 'Registro de pagos' | 'Registrar pago' | 'Emisión de informes' | 'Configuraciones';
 
@@ -143,7 +144,7 @@ export function FinanceLayout({
         <div className="header-actions">
           <button className="header-action" type="button" aria-label="Mi Perfil">
             <Icon name="user" size={21} />
-            <span className="action-label">{session?.username ?? 'Mi Perfil'}</span>
+            <span className="action-label">{session?.username ?? currentSession()?.user.username ?? 'Mi Perfil'}</span>
           </button>
           <div className="notification-wrap">
             <button
@@ -163,7 +164,7 @@ export function FinanceLayout({
             )}
           </div>
           <button className="header-action" type="button" aria-label={rrhhPortal ? 'Volver al portal LESGO' : 'Cerrar sesión'}
-            onClick={rrhhPortal ? () => { clearFinanceToken(); window.location.assign(rrhhPortal); } : undefined}>
+            onClick={rrhhPortal ? () => { clearFinanceToken(); window.location.assign(rrhhPortal); } : () => setSession(null)}>
             <Icon name="logout" size={21} />
             <span className="action-label">{rrhhPortal ? 'Volver al portal' : 'Cerrar sesión'}</span>
           </button>

@@ -21,3 +21,7 @@ for (const [nombre, fecha_solicitud, esperado] of casos) {
     assert.equal(resultado.requestDate, esperado);
   });
 }
+test('una remuneración se presenta como RRHH, no como reembolso',()=>{
+  const r=toMovement({...operacion,id_cxp:null,id_remuneracion:'7',fecha_solicitud:'2026-12-09T12:00:00Z'});
+  assert.equal(r.origin,'RR. HH.');assert.equal(r.reference,'Remuneración #7');assert.equal(r.direction,'Egreso');
+});

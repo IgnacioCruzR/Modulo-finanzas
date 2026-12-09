@@ -85,7 +85,8 @@ test('Instalación y actualización del Inbox en bases efímeras independientes'
       const config = new ConfigService({ ECOMMERCE_AUTORIZADOR_ID: '1' });
       const referencia = esperada => ({ consultar: async id => id === esperada ? 'valida' : 'inexistente' });
       const externos = new IntegracionExternaService(config, { venta: referencia('7008'), usuario: referencia('1') });
-      const ecommerce = new IntegracionEcommerceService(orm, externos, config, new EventoInboxService(orm));
+      const { IdempotenciaService } = require('../dist/Finanzas/v2/idempotencia/idempotencia.service');
+      const ecommerce = new IntegracionEcommerceService(orm, externos, config, new EventoInboxService(orm), new IdempotenciaService(orm));
       const evento = {
         id_evento: randomUUID(), fuente: 'ecommerce', tipo: 'cobro.confirmado', version: 1, fecha: '2025-11-21T13:05:01Z',
         datos: { id_venta: 7008, id_pedido: 17008, id_cliente: 45, id_pago: 'US13-LEGADO-7008', monto_total: 12000,

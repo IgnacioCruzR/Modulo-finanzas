@@ -1,9 +1,10 @@
 import { Injectable, NotFoundException, OnModuleInit, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
+import { ConfigService } from '@nestjs/config';
+import { esEntornoLocal } from '../Finanzas/v2/entorno-local';
 import { LoginDto } from './login.dto';
 import { Role } from './roles.enum';
 import { SecurityUser } from './user.entity';
@@ -32,7 +33,7 @@ export class AuthService implements OnModuleInit {
     `);
 
     const count = await this.users.count();
-    if (count > 0) return;
+    if (count > 0 || !esEntornoLocal(this.config)) return;
 
     await this.users.save([
       this.users.create({

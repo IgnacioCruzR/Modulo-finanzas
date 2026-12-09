@@ -63,6 +63,10 @@ try {
   Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local migracion12_qa
   foreach ($file in @('12_reembolsos_postventa.sql','12_reembolsos_postventa.down.sql','12_reembolsos_postventa.sql')) { Invoke-TaskSql migracion12_qa "database/local/sql/$file" }
   Invoke-TaskSql erp_local 'database/local/sql/12_reembolsos_postventa.sql'
+  Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local migracion13_qa
+  foreach ($file in @('13_idempotencia.sql','13_idempotencia.down.sql','13_idempotencia.sql')) { Invoke-TaskSql migracion13_qa "database/local/sql/$file" }
+  Invoke-TaskSql erp_local 'database/local/sql/13_idempotencia.sql'
+  Invoke-TaskSql erp_local 'database/local/sql/14_integracion_rrhh.sql'
   Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e INTEGRATION_REEMBOLSO_ADAPTER=http-bridge -e INTEGRATION_REEMBOLSO_URL=http://127.0.0.1:3081/api/postventa/reembolsos -e "JWT_SECRET=$taskJwt" -e ECOMMERCE_AUTORIZADOR_ID=1 -e API_HOST=0.0.0.0 $taskApiImage
   $taskReady=$false
   for ($attempt=0; $attempt -lt 30; $attempt++) {
@@ -72,6 +76,9 @@ try {
   }
   if (!$taskReady) { throw 'La API de pruebas no inició.' }
   Invoke-TaskDocker exec $taskApi mkdir -p /app/tests
+  Invoke-TaskDocker cp back/tests/auth-helper.cjs "${taskApi}:/app/tests/auth-helper.cjs"
+  Invoke-TaskDocker cp back/tests/auth.integration.cjs "${taskApi}:/app/tests/auth.integration.cjs"
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node --test /app/tests/auth.integration.cjs
   Invoke-TaskDocker cp back/tests/postventa-qa.cjs "${taskApi}:/app/tests/postventa-qa.cjs"
   Invoke-TaskDocker exec -d -e FINANZAS_TEST_ISOLATED=1 $taskApi node /app/tests/postventa-qa.cjs
   Invoke-TaskDocker cp back/tests/token-qa.cjs "${taskApi}:/app/tests/token-qa.cjs"
@@ -86,7 +93,20 @@ try {
   Invoke-TaskDocker cp back/tests/eventos-migracion.integration.cjs "${taskApi}:/app/tests/eventos-migracion.integration.cjs"
   Invoke-TaskDocker cp database/local/sql "${taskApi}:/tmp/us13-sql"
   Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e FINANZAS_TEST_SQL_DIR=/tmp/us13-sql $taskApi node --test /app/tests/eventos-migracion.integration.cjs
-  Invoke-TaskDocker run --rm --network $taskNetwork -e "FINANZAS_TEST_API=http://${taskApi}:3000" -e $taskTokenEnv $taskFrontImage sh -c 'node_modules/.bin/esbuild src/features/payments/cash.api.ts --bundle --platform=node --format=cjs --outfile=/tmp/cash-client.cjs && node --test tests/cash-date.cjs tests/central-flow.cjs'
+  Invoke-TaskDocker cp back/tests/idempotencia.integration.cjs "${taskApi}:/app/tests/idempotencia.integration.cjs"
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node --test /app/tests/idempotencia.integration.cjs
+  # Reinicio real del proceso NestJS: la recepción no puede depender de memoria.
+  Invoke-TaskDocker restart $taskApi
+  $taskReady=$false
+  for ($attempt=0; $attempt -lt 30; $attempt++) {
+    & docker exec $taskApi node -e "fetch('http://127.0.0.1:3000/api/finanzas/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" *> $null
+    if ($LASTEXITCODE -eq 0) { $taskReady=$true; break }
+    Start-Sleep -Seconds 1
+  }
+  if (!$taskReady) { throw 'La API no respondió después del reinicio.' }
+  Invoke-TaskDocker exec -d -e FINANZAS_TEST_ISOLATED=1 $taskApi node /app/tests/postventa-qa.cjs
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e US14_TRAS_REINICIO=1 $taskApi node --test /app/tests/idempotencia.integration.cjs
+  Invoke-TaskDocker run --rm --network $taskNetwork -e "FINANZAS_TEST_API=http://${taskApi}:3000" $taskFrontImage sh -c 'node_modules/.bin/esbuild src/features/payments/cash.api.ts --bundle --platform=node --format=cjs --outfile=/tmp/cash-client.cjs && node_modules/.bin/esbuild src/shared/services/api/client.ts --bundle --platform=node --format=cjs --outfile=/tmp/auth-client.cjs && node --test tests/cash-date.cjs tests/central-flow.cjs tests/auth-client.cjs'
   Invoke-TaskSql erp_local 'database/local/sql/07_seeders.sql'
   $taskBefore = & docker exec $taskPg psql -U erp_user -d erp_local -Atc "SELECT (SELECT count(*) FROM finanzas.operacion_financiera)||':'||saldo_actual FROM finanzas.v_saldo_caja"
   Invoke-TaskSql erp_local 'database/local/sql/07_seeders.sql'

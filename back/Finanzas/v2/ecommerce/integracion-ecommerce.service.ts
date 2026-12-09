@@ -10,6 +10,7 @@ import { IntegracionExternaService } from '../integracion-externa.service';
 import { CobroRegistrado, descripcionCobro, estadoOperacion, fechaEmision, idUsuarioValido, mismoCobro, noEsFuturo } from './cobro';
 import { CobroConfirmadoDatosDto, EventoCobroConfirmadoDto, FiltrosCobroDto } from './ecommerce.dto';
 import { ErrorCobroException, traducirErrorDb } from './errores-cobro';
+import { ConflictoIdempotenciaException, IdempotenciaService } from '../idempotencia/idempotencia.service';
 
 type Consulta = Pick<EntityManager, 'query'> | Pick<DataSource, 'query'>;
 export type EstadoIntegracionEcommerce = 'activa' | 'migracion-09-pendiente' | 'migracion-10-pendiente';
@@ -53,13 +54,15 @@ export class IntegracionEcommerceService {
     private readonly externos: IntegracionExternaService,
     private readonly config: ConfigService,
     private readonly inbox: EventoInboxService,
+    private readonly idempotencia: IdempotenciaService,
   ) {}
 
   /** Estado de las migraciones 09 (tabla de cobros) y 10 (errores y notificaciones). */
   async estado(): Promise<EstadoIntegracionEcommerce> {
     const [{ m09, m10 }] = await this.db.query(`
       SELECT to_regclass('finanzas.cobro_ecommerce') IS NOT NULL AS m09,
-             COALESCE(position('cobro_ecommerce' IN pg_get_functiondef(to_regprocedure('finanzas.datos_resultado_pago(bigint,text)'))) > 0, false) AS m10`);
+             (to_regprocedure('finanzas.datos_resultado_pago_pre_rrhh(bigint,text)') IS NOT NULL OR
+             COALESCE(position('cobro_ecommerce' IN pg_get_functiondef(to_regprocedure('finanzas.datos_resultado_pago(bigint,text)'))) > 0, false)) AS m10`);
     return !m09 ? 'migracion-09-pendiente' : !m10 ? 'migracion-10-pendiente' : 'activa';
   }
 
@@ -70,7 +73,10 @@ export class IntegracionEcommerceService {
 
     return this.operacion(async () => {
       await this.exigirMigracion();
-      const aplicar = (m: EntityManager) => this.procesarCobro(e, m);
+      const aplicar = (transaccion: EntityManager) => this.idempotencia.procesar<ResultadoCobro>({
+        emisor: 'ecommerce', tipo: e.tipo, claveEvento: e.id_evento, claveNegocio: d.id_pago,
+        evento: e, negocio: d,
+      }, m => this.procesarCobro(e, m), (m, original) => this.resultado(m, original.id_operacion), { transaccion, opcional: true });
       return this.inbox.registrar(e, d.id_pago, aplicar, exigirInbox ? undefined : () => this.db.transaction(aplicar));
     });
   }
@@ -165,7 +171,12 @@ export class IntegracionEcommerceService {
   /** Errores propios de la integración con código; el resto sigue el tratamiento general de la API. */
   private operacion<T>(accion: () => Promise<T>): Promise<T> {
     return conErroresDb(this.logger, async () => {
-      try { return await accion(); } catch (error) { throw traducirErrorDb(error) ?? error; }
+      try { return await accion(); } catch (error) {
+        if (error instanceof ConflictoIdempotenciaException) {
+          throw new ErrorCobroException(409, error.ambito === 'negocio' ? 'ID_PAGO_REUTILIZADO' : 'CONFLICTO', error.message);
+        }
+        throw traducirErrorDb(error) ?? error;
+      }
     });
   }
 

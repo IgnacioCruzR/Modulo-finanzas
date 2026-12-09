@@ -6,6 +6,8 @@ import { esEntornoLocal } from '../entorno-local';
 import { conErroresDb } from '../errores-db';
 import { FiltrosEventosDto } from '../compras/compras.dto';
 import { calcularEspera, clasificarRespuesta, construirNotificacion, FilaEvento, firmarCuerpo, urlWebhookValida } from './notificacion';
+import { ErrorHttpRrhh, RrhhClient } from '../rrhh/rrhh.client';
+import { ResultadoRrhhIncompatible } from '../rrhh/resultado-rrhh';
 
 interface FilaPendiente extends FilaEvento { intentos: number }
 export interface ResumenPublicacion { entregados: number; reintentos: number; fallidos: number }
@@ -36,27 +38,34 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly secreto?: string;
   private readonly destinos: Partial<Record<Destinatario, URL>> = {};
 
-  constructor(private readonly db: DataSource, private readonly config: ConfigService) {
+  constructor(private readonly db: DataSource, private readonly config: ConfigService,private readonly rrhh:RrhhClient) {
     this.intervaloMs = entero(config.get('OUTBOX_INTERVALO_MS'), 5000, 500, 600_000);
     this.lote = entero(config.get('OUTBOX_LOTE'), 20, 1, 200);
     this.maxIntentos = entero(config.get('OUTBOX_MAX_INTENTOS'), 10, 1, 100);
     this.timeoutMs = entero(config.get('OUTBOX_TIMEOUT_MS'), 5000, 1, 30_000);
     this.esperaBaseMs = entero(config.get('OUTBOX_ESPERA_BASE_MS'), 5000, 100, this.esperaMaxMs);
     this.secreto = config.get<string>('OUTBOX_SECRETO') || undefined;
-    for (const destino of ['compras', 'ventas', 'postventa'] as const) {
+    for (const destino of ['compras', 'ventas', 'postventa', 'rrhh'] as const) {
       const valor = config.get<string>(`OUTBOX_${destino.toUpperCase()}_URL`);
       const url = urlWebhookValida(valor);
       if (valor && !url) this.logger.error(`OUTBOX_${destino.toUpperCase()}_URL inválida: se ignora.`);
       if (url) this.destinos[destino] = url;
     }
+    if(this.rrhhNativo){
+      const base=urlWebhookValida(config.get<string>('RRHH_BASE_URL'));
+      if(base)this.destinos.rrhh=base;
+      else delete this.destinos.rrhh;
+    }
   }
+  private get rrhhNativo(){return this.config.get('RRHH_RESULTADOS_ENABLED')==='true'&&this.rrhh.habilitado;}
 
   /** Estado del publicador para /salud. */
   get modoPublicador(): 'activo' | 'deshabilitado' | 'sin-destinos' | 'falta-secreto' {
     if (this.config.get('OUTBOX_PUBLICADOR_ENABLED') !== 'true') return 'deshabilitado';
     if (Object.keys(this.destinos).length === 0) return 'sin-destinos';
     // Fuera del entorno local, el receptor debe poder verificar la firma.
-    if (!this.secreto && !esEntornoLocal(this.config)) return 'falta-secreto';
+    const requiereFirma=Object.keys(this.destinos).some(d=>d!=='rrhh'||!this.rrhhNativo);
+    if (requiereFirma && !this.secreto && !esEntornoLocal(this.config)) return 'falta-secreto';
     return 'activo';
   }
 
@@ -120,9 +129,14 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
       const filas: FilaPendiente[] = await this.db.query(
         `WITH r AS (
            UPDATE finanzas.evento_outbox SET proximo_intento = NOW() + make_interval(secs => $3)
-           WHERE secuencia IN (SELECT secuencia FROM finanzas.evento_outbox
-                               WHERE estado = 'pendiente' AND proximo_intento <= NOW() AND destinatario = ANY($1)
-                               ORDER BY secuencia LIMIT $2 FOR UPDATE SKIP LOCKED)
+           WHERE secuencia IN (SELECT e.secuencia FROM finanzas.evento_outbox e
+                               WHERE e.estado = 'pendiente' AND e.proximo_intento <= NOW() AND e.destinatario = ANY($1)
+                                 AND (e.destinatario<>'rrhh' OR NOT EXISTS (
+                                   SELECT 1 FROM finanzas.evento_outbox anterior
+                                   WHERE anterior.destinatario='rrhh' AND anterior.agregado_tipo=e.agregado_tipo
+                                     AND anterior.agregado_id=e.agregado_id AND anterior.secuencia<e.secuencia
+                                     AND anterior.estado<>'publicado'))
+                               ORDER BY e.secuencia LIMIT $2 FOR UPDATE OF e SKIP LOCKED)
            RETURNING *)
          SELECT * FROM r ORDER BY secuencia`,
         [destinatarios, this.lote, arriendo]);
@@ -150,13 +164,19 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
     let clase: ReturnType<typeof clasificarRespuesta>;
     let error: string;
     try {
-      const r = await fetch(url, { method: 'POST', headers: cabeceras, body: cuerpo, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
-      void r.body?.cancel().catch(() => undefined);
-      clase = clasificarRespuesta(r.status);
-      error = `HTTP ${r.status}`;
+      if(fila.destinatario==='rrhh'&&this.rrhhNativo){
+        await this.rrhh.enviarResultado(notificacion);
+        clase='entregado';error='';
+      }else{
+        const r = await fetch(url, { method: 'POST', headers: cabeceras, body: cuerpo, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
+        void r.body?.cancel().catch(() => undefined);
+        clase = clasificarRespuesta(r.status);
+        error = `HTTP ${r.status}`;
+      }
     } catch (e) {
-      clase = 'reintentar';
-      error = (e as Error)?.name === 'TimeoutError' ? 'Tiempo de espera agotado' : 'Destino no disponible';
+      clase=e instanceof ErrorHttpRrhh?clasificarRespuesta(e.statusExterno):e instanceof ResultadoRrhhIncompatible?'definitivo':'reintentar';
+      error=e instanceof ErrorHttpRrhh?`RRHH HTTP ${e.statusExterno}`:e instanceof ResultadoRrhhIncompatible?e.message
+        :(e as Error)?.name === 'TimeoutError' ? 'Tiempo de espera agotado' : 'Destino no disponible';
     }
 
     if (clase === 'entregado') {

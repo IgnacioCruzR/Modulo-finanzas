@@ -6,6 +6,7 @@ import type { ReembolsoPostventa } from '../contratos/integracion-postventa.cont
 import { AdaptadorReferencia, RecursoExterno } from './adaptador-referencia';
 import { PuenteHttp } from './puente-http';
 import { PuenteReembolso } from './puente-reembolso';
+import { RrhhClient as RrhhLiquidacionesClient } from '../rrhh/rrhh.client';
 
 export const ADAPTADORES_REFERENCIAS = Symbol('ADAPTADORES_REFERENCIAS');
 export type AdaptadoresReferencias = Readonly<Record<Exclude<RecursoExterno, 'reembolso'>, AdaptadorReferencia> & {
@@ -47,6 +48,10 @@ function configurarAdaptador<T = never>(config: ConfigService, fuente: typeof FU
     if (!url) return noDisponible('falta la URL del puente HTTP.');
     if (!Number.isInteger(timeout) || timeout < 1 || timeout > 30000) return noDisponible('tiempo de espera inválido.');
     return new Puente(url, timeout);
+  }
+  if (seleccionado === 'rrhh' && fuente.clave === 'INTEGRATION_USUARIO') {
+    const cliente = new RrhhLiquidacionesClient(config);
+    return { async consultar(id) { await cliente.validarAutorizador(id); return 'valida'; } };
   }
   return noDisponible('contrato de validación pendiente o adaptador sin configurar.');
 }

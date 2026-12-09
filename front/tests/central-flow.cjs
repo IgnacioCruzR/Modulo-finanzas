@@ -1,13 +1,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const nativeFetch = global.fetch;
+const nativeFetch = require('./auth-helper.cjs').crearFetchAutenticado(process.env.FINANZAS_TEST_API);
 if (!process.env.FINANZAS_TEST_API?.startsWith('http://finanzas-qa-api-')) throw new Error('Solo se permite la API efímera de pruebas.');
 const calls = [];
 global.fetch = (url, init) => {
   calls.push(String(url));
-  return nativeFetch(new URL(url, process.env.FINANZAS_TEST_API), {
-    ...init, headers: { ...init?.headers, Authorization: `Bearer ${process.env.FINANZAS_TEST_TOKEN}` },
-  });
+  return nativeFetch(new URL(url, process.env.FINANZAS_TEST_API), init);
 };
 const client = require('/tmp/cash-client.cjs');
 test('cliente React -> NestJS -> PostgreSQL: crear, aprobar y consultar sin llamada de ejecución', async () => {

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import { useFinanceSession } from '../../app/FinanceSession';
 import { FinanceLayout, type FinancePage } from '../../shared/layout/FinanceLayout';
 import { createCashMovement, decideCashMovement, listCashMovements, type MetodoPago } from './cash.api';
+import { currentSession } from '../../shared/services/api/session';
+import { api, post } from '../../shared/services/api/client';
 import type {
   CashMovement,
   MovementDirection,
@@ -14,7 +16,7 @@ import './CashManagementPage.css';
 const currency = new Intl.NumberFormat('es-CL', {
   style: 'currency',
   currency: 'CLP',
-  maximumFractionDigits: 0,
+  maximumFractionDigits: 2,
 });
 const dateFormat = new Intl.DateTimeFormat('es-CL');
 const origins: MovementOrigin[] = ['Ventas', 'Compras', 'Reembolsos'];
@@ -121,7 +123,7 @@ function MovementDetails({
 
 function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) => void }) {
   const session = useFinanceSession();
-  const canDecide = !session || session.role === 'ADMIN';
+  const canDecide = (session?.role ?? currentSession()?.user.role) === 'ADMIN';
   const [movements, setMovements] = useState<CashMovement[]>([]);
   const [loading, setLoading] = useState(true);
   const [storageError, setStorageError] = useState('');
@@ -152,6 +154,8 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
   const [manualErrors, setManualErrors] = useState<Record<string, string>>({});
 
   const [saving, setSaving] = useState(false);
+  const [rrhhEnabled, setRrhhEnabled] = useState(false);
+  const [syncingRrhh, setSyncingRrhh] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -167,7 +171,22 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
 
   useEffect(() => {
     void refresh();
+    if (currentSession()?.user.role === 'ADMIN') {
+      void api<{habilitada:boolean}>('/integracion/rrhh/estado')
+        .then(estado=>setRrhhEnabled(estado.habilitada)).catch(()=>setRrhhEnabled(false));
+    }
   }, [refresh]);
+
+  async function syncRrhh() {
+    setSyncingRrhh(true);
+    try {
+      const r=await post<{resultados:{creado?:boolean;error?:string}[]}>('/integracion/rrhh/sincronizar',{});
+      const errores=r.resultados.filter(x=>x.error).length;
+      setFeedback({type:errores?'error':'success',message:`RRHH: ${r.resultados.filter(x=>x.creado).length} solicitudes nuevas. ${errores ? `${errores} liquidaciones requieren revisión.` : 'Sin duplicar las ya registradas.'}`});
+      await refresh();
+    } catch (error) { setFeedback({type:'error',message:error instanceof Error?error.message:'No se pudo consultar RRHH.'}); }
+    finally {setSyncingRrhh(false);}
+  }
 
   const periodMovements = useMemo(() => movements.filter((movement) =>
     (!fromDate || movement.requestDate >= fromDate) && (!toDate || movement.requestDate <= toDate)), [fromDate, movements, toDate]);
@@ -305,6 +324,7 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
         </header>
 
         <div className="cash-disclaimer" role="note"><span aria-hidden="true">i</span><p><strong>Caja local del ERP.</strong> Aprobar ejecuta la operación y actualiza los saldos en PostgreSQL. Los movimientos simulan transferencias bancarias. {session ? 'RRHH verifica la identidad y los permisos.' : 'La identidad y las referencias externas son de prueba.'}</p></div>
+        {rrhhEnabled && <button className="cash-button secondary" type="button" disabled={syncingRrhh} onClick={()=>void syncRrhh()}>{syncingRrhh?'Consultando RRHH…':'Importar liquidaciones aprobadas de RRHH'}</button>}
 
         {storageError && <div className="cash-alert error" role="alert"><span>{storageError}</span><button type="button" onClick={refresh}>Reintentar</button></div>}
         {feedback && <div className={`cash-alert ${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}><span>{feedback.message}</span><button type="button" aria-label="Cerrar notificación" onClick={() => setFeedback(null)}>×</button></div>}
@@ -321,7 +341,7 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
           <div className="cash-filters">
             <label className="cash-search"><span aria-hidden="true">⌕</span><span className="visually-hidden">Buscar por ID, referencia o beneficiario</span><input placeholder="Buscar por ID, referencia o beneficiario" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
             <label className="cash-filter-field"><span>Tipo</span><select value={directionFilter} onChange={(event) => setDirectionFilter(event.target.value)}><option>Todos</option>{directions.map((item) => <option key={item}>{item}</option>)}</select></label>
-            <label className="cash-filter-field"><span>Origen</span><select value={originFilter} onChange={(event) => setOriginFilter(event.target.value)}><option>Todos</option>{origins.map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label className="cash-filter-field"><span>Origen</span><select value={originFilter} onChange={(event) => setOriginFilter(event.target.value)}><option>Todos</option>{[...origins,'RR. HH.'].map((item) => <option key={item}>{item}</option>)}</select></label>
             <label className="cash-filter-field"><span>Estado</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>Todos</option>{statusOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
             <label className="cash-filter-field"><span>Desde</span><input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} /></label>
             <label className="cash-filter-field"><span>Hasta</span><input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} /></label>
