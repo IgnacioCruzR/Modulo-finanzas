@@ -1,0 +1,111 @@
+/* Identidad LesGo compartida entre módulos; se conserva el layout de cada página. */
+.dashboard-shell { height: auto; background: var(--bg-page); }
+.topbar { min-height: 86px; padding: 14px 32px 18px; gap: 24px; background: var(--lego-red); box-shadow: 0 4px 20px rgb(229 37 33 / 22%); }
+.topbar::after {
+  bottom: -8px; height: 9px;
+  background: radial-gradient(circle at 12px 3px, var(--lego-red) 11px, transparent 12px) repeat-x;
+  background-size: 34px 10px;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 8%));
+}
+.topbar .brand { gap: 10px; letter-spacing: normal; }
+.topbar .header-nav { gap: 4px; }
+.topbar .header-nav-link { padding: 9px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.topbar .header-nav-link.is-active { border-color: transparent; background: rgb(0 0 0 / 22%); color: white; box-shadow: inset 0 2px 4px rgb(0 0 0 / 15%); }
+.topbar .header-nav-link:hover:not(.is-active) { background: rgb(255 255 255 / 20%); color: white; }
+.topbar .header-actions { gap: 10px; }
+.topbar .header-action { min-height: 38px; padding: 9px; border-radius: 999px; font-size: 12px; }
+.topbar .header-action:hover { background: rgb(0 0 0 / 16%); color: white; }
+.topbar :focus-visible { outline-color: var(--lego-yellow); }
+
+.dashboard-shell .dashboard-content { gap: 22px; padding-top: 44px; padding-bottom: 32px; }
+.dashboard-shell .page-heading h1 { color: var(--text-main); font-size: clamp(25px, 2.5vw, 34px); letter-spacing: -1px; line-height: 1.25; }
+.page-eyebrow { color: var(--lego-red); font-size: 11px; letter-spacing: 1.6px; margin-bottom: 8px; }
+.dashboard-shell :is(.cash-subtitle, .pr-subtitle, .reports-subtitle, .settings-subtitle) { color: var(--text-muted); line-height: 1.6; }
+.period-badge { border-color: var(--border-light); background: white; color: var(--text-body); font-size: 12px; }
+.dashboard-shell :is(.metric-card, .chart-card, .cash-summary-card, .cash-panel, .pr-panel, .report-panel, .settings-card, .settings-navigation) {
+  border-color: var(--border-light); border-radius: 18px; background: var(--surface-card); box-shadow: var(--shadow-md);
+}
+.dashboard-shell .metric-card { padding: 26px; min-height: 155px; }
+.dashboard-shell .metrics-grid .metric-card { border-color: var(--border-light); background: var(--surface-card); }
+.dashboard-shell .metric-card::before { height: 4px; background: var(--lego-yellow); }
+.dashboard-shell .metric-card:nth-child(2)::before { background: var(--lego-red); }
+.dashboard-shell .metric-card h2 { color: var(--text-muted); font-size: 14px; font-weight: 600; line-height: 1.5; }
+.dashboard-shell .metric-value { margin-top: 10px; color: var(--text-main); font-size: clamp(26px, 3vw, 38px); font-weight: 800; letter-spacing: -1px; }
+.dashboard-shell .chart-card { padding: 26px; }
+.dashboard-shell .chart-scroll { background: var(--bg-page); }
+.dashboard-shell .monthly-chart { height: 320px; }
+.dashboard-shell .chart-heading h2 { font-size: 20px; color: var(--text-main); }
+.chart-bar-income { fill: var(--lego-yellow); }
+.chart-bar-expense { fill: var(--lego-red); }
+.chart-line-income { stroke: var(--lego-yellow-dark); }
+.chart-line-expense { stroke: var(--lego-red-hover); }
+.dashboard-shell :is(.cash-panel, .pr-panel, .report-panel, .settings-card) { padding: 22px; }
+.dashboard-shell .manual-panel { padding: 0 22px; }
+.dashboard-shell .cash-summary-card { padding: 16px; min-height: 100px; }
+.dashboard-shell .cash-summary-card::before { height: 3px; }
+.dashboard-shell :is(.cash-summary-card p, .cash-amount, .metric-value) { font-variant-numeric: tabular-nums; }
+.dashboard-shell :is(.cash-panel-heading, .pr-panel-heading, .report-panel-heading) { margin-bottom: 18px; }
+.dashboard-shell :is(.cash-panel-heading h2, .pr-panel-heading h2, .report-panel-heading h2) { color: var(--text-main); font-size: 18px; letter-spacing: -.4px; }
+.dashboard-shell :is(.cash-button, .pr-button, .report-button, .settings-button, .cash-review-button, .cash-clear-filters) { min-height: 38px; border-radius: 999px; padding-right: 16px; padding-left: 16px; font-weight: 700; }
+.dashboard-shell :is(.cash-button, .pr-button, .report-button, .settings-button).primary { border-color: var(--dark-red-btn); background: var(--dark-red-btn); color: white; }
+.dashboard-shell :is(.cash-button, .pr-button, .report-button, .settings-button).primary:hover:not(:disabled) { border-color: #70102e; background: #70102e; }
+.dashboard-shell :is(.cash-button, .pr-button, .report-button, .settings-button).secondary { border-color: var(--border-light); background: white; color: var(--text-body); }
+.dashboard-shell .cash-review-button { border-color: var(--border-light); background: white; color: var(--lego-red); }
+.dashboard-shell .cash-review-button:hover { border-color: var(--lego-red); background: var(--lego-red-soft); }
+.dashboard-shell :is(.movement-origin, .movement-direction, .movement-status, .cash-role-badge, .cash-mode-badge, .pr-mode-badge) { border-radius: 999px; padding: 5px 9px; }
+.dashboard-shell :is(.cash-table, .settings-table, .report-history-table, .report-preview-table) th { background: var(--surface-subtle); color: var(--text-muted); font-size: 11px; letter-spacing: .4px; }
+.dashboard-shell .cash-table :is(th, td) { padding: 12px 10px; }
+.dashboard-shell .cash-table tbody tr:hover { background: #fafbfd; }
+.dashboard-shell :is(.cash-table-wrap, .settings-table-wrap, .report-history-table-wrap) { border-color: var(--border-light); border-radius: 12px; }
+.dashboard-shell :is(.cash-filter-field, .manual-field, .pr-field, .report-field, .settings-field) :is(input, select, textarea) { border-color: var(--border-light); border-radius: 9px; }
+.dashboard-shell .cash-filters { gap: 10px; margin-bottom: 18px; }
+.dashboard-shell .cash-search { height: 38px; border-color: var(--border-light); border-radius: 9px; }
+.dashboard-shell .cash-filter-field :is(input, select) { height: 38px; }
+.cash-modal, .settings-modal { border-radius: 20px; }
+.cash-modal-backdrop { background: rgb(15 23 42 / 60%); backdrop-filter: blur(4px); }
+.footer { border-color: var(--border-light); color: var(--text-muted); font-size: 11px; padding-top: 16px; padding-bottom: 16px; }
+
+.profile-popover {
+  position: fixed;
+  inset: 76px 24px auto auto;
+  width: min(340px, calc(100vw - 32px));
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  margin: 0;
+  padding: 22px;
+  border: 1px solid var(--border-light);
+  border-radius: 18px;
+  background: var(--surface-card);
+  color: var(--text-main);
+  box-shadow: 0 12px 32px rgb(15 23 42 / 16%);
+}
+.profile-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.profile-heading p { margin: 0 0 6px; color: var(--lego-red); font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+.profile-heading h2 { margin: 0; font-size: 20px; }
+.profile-close { width: 32px; height: 32px; flex: 0 0 auto; border: 0; border-radius: 50%; background: var(--surface-subtle); color: var(--text-body); font-size: 22px; cursor: pointer; }
+.profile-close:hover { background: var(--border-light); }
+.profile-details { margin: 18px 0 0; }
+.profile-details > div { padding: 12px 0; border-top: 1px solid var(--border-light); }
+.profile-details dt { margin-bottom: 5px; color: var(--text-muted); font-size: 12px; }
+.profile-details dd { margin: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
+.profile-unavailable { color: var(--text-muted); font-size: 13px; }
+
+@media (max-width: 1250px) {
+  .topbar { flex-wrap: wrap; gap: 14px; }
+  .topbar .header-nav { order: 3; flex: 1 0 100%; justify-content: flex-start; overflow-x: auto; padding-bottom: 2px; }
+  .topbar .header-nav-link { flex: 0 0 auto; }
+}
+@media (max-width: 700px) {
+  .topbar { padding: 16px 18px; gap: 16px; }
+  .topbar .header-actions { gap: 2px; }
+  .topbar .header-action { padding: 7px; }
+  .topbar .brand { gap: 6px; }
+  .lesgo-wordmark { font-size: 29px; }
+  .brand-badge { font-size: 9px; }
+  .dashboard-shell .dashboard-content { padding: 32px 16px 24px; gap: 18px; }
+  .dashboard-shell .page-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .dashboard-shell :is(.cash-panel, .pr-panel, .report-panel, .settings-card, .chart-card) { padding: 16px; }
+  .dashboard-shell .manual-panel { padding: 0 16px; }
+  .dashboard-shell .metric-card { padding: 20px; min-height: 125px; }
+  .dashboard-shell .cash-summary-card { padding: 12px; }
+}

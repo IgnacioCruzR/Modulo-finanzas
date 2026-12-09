@@ -4,6 +4,7 @@ import App from './app/App';
 import { FinanceSession, rrhhPortal } from './app/FinanceSession';
 import { receiveFinanceToken } from './shared/services/api/session-token';
 import './app/styles.css';
+import './app/lesgo-theme.css';
 
 if (rrhhPortal) receiveFinanceToken();
 

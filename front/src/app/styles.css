@@ -1,9 +1,41 @@
-@import url('https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;600;700;800&display=swap');
+/* Fuentes OFL servidas localmente; no requieren Google Fonts al abrir el ERP. */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/fonts/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Fredoka';
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('/fonts/fredoka-latin-wght-normal.woff2') format('woff2');
+}
 
 :root {
-  font-family: 'Roboto Condensed', 'Arial Narrow', Arial, sans-serif;
-  color: #252525;
-  background: #f2f3f5;
+  /* Tokens compartidos con la identidad visual de LesGo eCommerce. */
+  --lego-red: #e52521;
+  --lego-red-hover: #cc1f1c;
+  --lego-red-soft: #fef2f2;
+  --lego-yellow: #ffd500;
+  --lego-yellow-dark: #d4a000;
+  --dark-red-btn: #881337;
+  --bg-page: #f8fafc;
+  --surface-card: #fff;
+  --surface-subtle: #f1f5f9;
+  --border-light: #e2e8f0;
+  --text-main: #0f172a;
+  --text-body: #334155;
+  --text-muted: #64748b;
+  --font-brand: 'Fredoka', 'Trebuchet MS', sans-serif;
+  --font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 5%);
+  --shadow-md: 0 4px 16px -2px rgb(15 23 42 / 6%);
+  font-family: var(--font-ui);
+  color: var(--text-main);
+  background: var(--bg-page);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -23,11 +55,47 @@ body {
   margin: 0;
 }
 
-button {
+button, input, select, textarea {
   font: inherit;
 }
 
-button:focus-visible {
-  outline: 3px solid #2879c7;
+button:focus-visible, a:focus-visible {
+  outline: 3px solid var(--lego-red);
   outline-offset: 3px;
+}
+
+button { transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease; }
+button:disabled { cursor: not-allowed; }
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.lesgo-wordmark {
+  font-family: var(--font-brand);
+  font-size: 33px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -.5px;
+  color: var(--lego-yellow);
+  text-shadow: 0 2px 0 var(--lego-yellow-dark), 0 3px 8px rgb(0 0 0 / 22%);
+}
+
+.brand-badge {
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--lego-red);
+  font-family: var(--font-brand);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .5px;
+  text-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }

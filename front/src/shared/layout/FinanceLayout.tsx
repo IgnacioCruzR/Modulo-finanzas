@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { rrhhPortal, useFinanceSession } from '../../app/FinanceSession';
 import { clearFinanceToken } from '../services/api/session-token';
 import { currentSession, setSession } from '../services/api/session';
+import { LesgoBrand } from './LesgoBrand';
 
 export type FinancePage = 'Dashboard' | 'Registro de pagos' | 'Registrar pago' | 'Emisión de informes' | 'Configuraciones';
 
@@ -87,23 +88,6 @@ function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
   }
 }
 
-function BrandMark() {
-  return (
-    <svg className="brand-mark" viewBox="0 0 52 48" role="img" aria-label="LESGO">
-      <path d="M4 14 26 3l22 11v24L26 47 4 38V14Z" fill="#ffb900" />
-      <path d="m4 14 22 10v23L4 38V14Zm22 10 22-10v24L26 47V24Z" fill="#f3a900" />
-      <path d="M13 9 26 3l13 6-13 6-13-6Z" fill="#ffc928" />
-      <g fill="#fff2bd" stroke="#d99500" strokeWidth="1">
-        <ellipse cx="17" cy="10" rx="4" ry="2.2" />
-        <ellipse cx="26" cy="6.5" rx="4" ry="2.2" />
-        <ellipse cx="35" cy="10" rx="4" ry="2.2" />
-        <ellipse cx="22" cy="16" rx="4" ry="2.2" />
-        <ellipse cx="31" cy="16" rx="4" ry="2.2" />
-      </g>
-    </svg>
-  );
-}
-
 export function FinanceLayout({
   activePage,
   onNavigate,
@@ -119,13 +103,16 @@ export function FinanceLayout({
 }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const session = useFinanceSession();
+  const profile = session ?? currentSession()?.user;
+  const profileId = useId();
+  const profileTitleId = useId();
+  const email = profile && 'email' in profile && typeof profile.email === 'string' ? profile.email : null;
 
   return (
     <div className={`dashboard-shell ${layoutClassName}`.trim()}>
       <header className="topbar">
         <a className="brand" href="#inicio" aria-label="LESGO, inicio" onClick={() => onNavigate('Dashboard')}>
-          <BrandMark />
-          <span>LESGO</span>
+          <LesgoBrand />
         </a>
         <nav className="header-nav" aria-label="Navegación principal">
           {navigation.map((item) => (
@@ -142,10 +129,22 @@ export function FinanceLayout({
           ))}
         </nav>
         <div className="header-actions">
-          <button className="header-action" type="button" aria-label="Mi Perfil">
+          <button className="header-action" type="button" aria-label="Mi Perfil" popoverTarget={profileId}>
             <Icon name="user" size={21} />
-            <span className="action-label">{session?.username ?? currentSession()?.user.username ?? 'Mi Perfil'}</span>
+            <span className="action-label">{profile?.username ?? 'Mi Perfil'}</span>
           </button>
+          <section className="profile-popover" id={profileId} popover="auto" role="dialog" aria-labelledby={profileTitleId}>
+            <div className="profile-heading">
+              <div><p>LESGO · FINANZAS</p><h2 id={profileTitleId}>Mi perfil</h2></div>
+              <button className="profile-close" type="button" aria-label="Cerrar perfil" popoverTarget={profileId} popoverTargetAction="hide">×</button>
+            </div>
+            {profile ? <dl className="profile-details">
+              <div><dt>Usuario</dt><dd>{profile.username}</dd></div>
+              {email && <div><dt>Correo</dt><dd>{email}</dd></div>}
+              <div><dt>ID de usuario</dt><dd>{profile.id}</dd></div>
+              <div><dt>Rol en Finanzas</dt><dd>{profile.role === 'ADMIN' ? 'Administrador' : profile.role === 'CAJERO' ? 'Cajero' : profile.role}</dd></div>
+            </dl> : <p className="profile-unavailable">No hay información de perfil disponible.</p>}
+          </section>
           <div className="notification-wrap">
             <button
               className="header-action"

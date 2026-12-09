@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { setSession } from '../../shared/services/api/session';
+import { LesgoBrand } from '../../shared/layout/LesgoBrand';
 import './LoginPage.css';
 
 export default function LoginPage() {
@@ -22,7 +23,7 @@ export default function LoginPage() {
   }
   return <main className="login-page">
     <form className="login-card" onSubmit={submit}>
-      <p className="page-eyebrow">LESGO · FINANZAS</p>
+      <div className="login-brand"><span className="brand"><LesgoBrand /></span></div>
       <h1>Iniciar sesión</h1>
       <p>Ingresa con tu cuenta del módulo.</p>
       <label htmlFor="username">Usuario o correo</label>
