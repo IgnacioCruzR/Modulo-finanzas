@@ -1,6 +1,9 @@
 // Formato de la notificación y políticas de entrega, sin dependencias de NestJS.
 import { createHmac } from 'node:crypto';
 import type { NotificacionPago, ResultadoPago, TipoEvento, Destinatario } from '../contratos/integracion-compras.contrato';
+import type { ResolucionReembolsoPostventa } from '../contratos/integracion-postventa.contrato';
+
+export const RUTA_RESOLUCION_POSTVENTA = /\/api\/postventa\/reembolsos\/%7Bid_reembolso%7D\/notificacion-finanzas$/i;
 
 export interface FilaEvento {
   secuencia: string;
@@ -27,6 +30,21 @@ export function construirNotificacion(fila: FilaEvento): NotificacionPago {
     agregado: { tipo: 'operacion_financiera', id: String(fila.agregado_id) },
     datos: fila.payload as ResultadoPago,
   };
+}
+
+export function construirResolucionPostventa(base: URL, evento: NotificacionPago): { url: URL; datos: ResolucionReembolsoPostventa } | null {
+  const id = evento.datos.referencias.id_reembolso;
+  const aprobada = evento.tipo === 'pago.ejecutado';
+  if (evento.datos.origen !== 'reembolso' || !id || !/^[1-9]\d*$/.test(id)
+    || (!aprobada && evento.tipo !== 'pago.rechazado')) return null;
+
+  const url = new URL(base);
+  url.pathname = url.pathname.replace(/%7Bid_reembolso%7D/i, id);
+  return { url, datos: {
+    estado: aprobada ? 'aprobado' : 'rechazado',
+    id_operacion_finanzas: `FIN-${evento.agregado.id}`,
+    detalle: aprobada ? 'Pago confirmado' : evento.datos.autorizacion?.observacion || 'Reembolso rechazado',
+  } };
 }
 
 /** "sha256=<hex>" del cuerpo exacto. El receptor recalcula y compara en tiempo constante. */

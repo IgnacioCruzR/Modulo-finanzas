@@ -4,6 +4,8 @@ import { DataSource, EntityManager } from 'typeorm';
 import { conErroresDb } from './errores-db';
 import { CrearCuentaCobrarDto, CrearCuentaPagarDto, CrearOperacionDto, DecisionOperacionDto, FiltrosCuentaDto, FiltrosOperacionDto } from './finanzas-v2.dto';
 import { IntegracionExternaService } from './integracion-externa.service';
+import { ConflictoIdempotenciaException, IdempotenciaService } from './idempotencia/idempotencia.service';
+import type { SolicitudPostventaDto } from './postventa/postventa.dto';
 import { IntegracionRrhhService } from './rrhh/rrhh.service';
 type TipoCuenta = 'cobrar' | 'pagar';
 const CUENTAS = {
@@ -16,6 +18,8 @@ interface OperacionFila {
   monto: string; metodo_pago: string | null; estado: string;
 }
 type SolicitudReembolso = Pick<CrearOperacionDto, 'monto' | 'metodo_pago' | 'descripcion'> & { id_reembolso: number };
+type ReferenciasPostventa = Pick<SolicitudPostventaDto, 'id_venta' | 'id_pedido'>;
+const TIPO_REEMBOLSO_DIRECTO = 'reembolso.directo';
 const ORIGEN_REMUNERACION = "to_jsonb(operacion_financiera)->>'id_remuneracion'";
 const CAMPOS_OPERACION = `id_operacion,id_cxc,id_cxp,id_reembolso,monto,metodo_pago,estado,fecha_solicitud,fecha_ejecucion,descripcion,${ORIGEN_REMUNERACION} AS id_remuneracion`;
 const CONFLICTOS_REEMBOLSO = new Set([
@@ -25,7 +29,7 @@ const CONFLICTOS_REEMBOLSO = new Set([
 export class FinanzasV2Service {
   private readonly logger = new Logger(FinanzasV2Service.name);
   constructor(private readonly db: DataSource, private readonly externos: IntegracionExternaService,
-    private readonly rrhh: IntegracionRrhhService) {}
+    private readonly rrhh: IntegracionRrhhService, private readonly idempotencia: IdempotenciaService) {}
   private operation<T>(action: () => Promise<T>): Promise<T> {
     return conErroresDb(this.logger, async () => {
       try { return await action(); } catch (error) {
@@ -144,13 +148,49 @@ export class FinanzasV2Service {
     return { idCobro: pago.id_cobro, motivo: solicitud.motivo };
   }
 
-  registrarReembolso(d: SolicitudReembolso, transaccion?: EntityManager) {
+  recibirReembolsoPostventa(d: SolicitudPostventaDto) {
+    const datos = { ...d, monto: Number(d.monto), motivo: d.motivo.trim(), fecha_solicitud: new Date(d.fecha_solicitud).toISOString() };
+    const id = String(datos.id);
+    return this.operation(async () => {
+      try {
+        return await this.idempotencia.procesar({
+          emisor: 'postventa', tipo: TIPO_REEMBOLSO_DIRECTO, claveEvento: `${TIPO_REEMBOLSO_DIRECTO}:${id}`,
+          claveNegocio: id, evento: datos, negocio: datos,
+        }, m => this.registrarReembolso({ id_reembolso: datos.id, monto: datos.monto, descripcion: datos.motivo }, m, datos),
+        (m, resultado) => this.detalle(m, resultado.id_operacion));
+      } catch (error) {
+        if (!(error instanceof ConflictoIdempotenciaException)) throw error;
+        throw new ConflictException({
+          statusCode: 409, codigo: 'ID_REEMBOLSO_REUTILIZADO', message: 'El id de Postventa ya existe con otro contenido.',
+        });
+      }
+    });
+  }
+
+  private async buscarCobroPostventa(m: EntityManager, d: ReferenciasPostventa): Promise<string> {
+    const cobros: { id_cobro: string }[] = await m.query(
+      `SELECT c.id_cobro FROM finanzas.cobro_ecommerce c
+       JOIN finanzas.solicitud_pago s USING (id_solicitud)
+       JOIN finanzas.operacion_financiera o USING (id_operacion)
+       WHERE c.id_venta=$1 AND c.id_pedido=$2 AND o.estado IN ('pendiente', 'ejecutada') LIMIT 2`, [d.id_venta, d.id_pedido]);
+    if (cobros.length === 0) throw new NotFoundException({
+      statusCode: 404, codigo: 'PAGO_ORIGINAL_NO_ENCONTRADO', message: 'La venta y el pedido no tienen un cobro registrado en Finanzas.',
+    });
+    if (cobros.length > 1) throw new ConflictException({
+      statusCode: 409, codigo: 'PAGO_ORIGINAL_AMBIGUO', message: 'La venta y el pedido tienen más de un cobro. Identifica el pago original.',
+    });
+    return cobros[0].id_cobro;
+  }
+
+  registrarReembolso(d: SolicitudReembolso, transaccion?: EntityManager, directa?: ReferenciasPostventa) {
     if (!Number.isSafeInteger(d.monto) || d.monto <= 0) throw new BadRequestException({
       statusCode: 400, codigo: 'MONTO_REEMBOLSO_INVALIDO', message: 'El monto del reembolso debe ser un entero positivo en CLP.',
     });
     const id = String(d.id_reembolso);
     const descripcion = d.descripcion?.trim() || null;
-    const huella = createHash('sha256').update(JSON.stringify([d.monto, d.metodo_pago ?? null, descripcion])).digest();
+    const contenido = [d.monto, d.metodo_pago ?? null, descripcion];
+    if (directa) contenido.push(directa.id_venta, directa.id_pedido);
+    const huella = createHash('sha256').update(JSON.stringify(contenido)).digest();
     const guardar = async (m: EntityManager) => {
       const [{ disponible }] = await m.query("SELECT to_regprocedure('finanzas.validar_reembolso_vinculado()') IS NOT NULL AS disponible");
       if (!disponible) throw new ServiceUnavailableException({
@@ -168,16 +208,26 @@ export class FinanzasV2Service {
         return { creado: false, datos: await this.detalle(m, previo.id_operacion) };
       }
 
-      const { idCobro, motivo } = await this.verificarReembolso(m, id, d.monto);
+      const origen = directa
+        ? { idCobro: await this.buscarCobroPostventa(m, directa), motivo: null }
+        : await this.verificarReembolso(m, id, d.monto);
       await this.exigirCaja(m);
       // El disparador de la migración 12 valida y reserva el saldo bajo el bloqueo del cobro.
       const [{ id_operacion }] = await m.query(
         `INSERT INTO finanzas.operacion_financiera(id_reembolso,id_cobro_origen,huella_reembolso,monto,metodo_pago,descripcion)
-         VALUES($1,$2,$3,$4,$5,$6) RETURNING id_operacion`, [id, idCobro, huella, d.monto, d.metodo_pago ?? null, descripcion ?? motivo]);
+         VALUES($1,$2,$3,$4,$5,$6) RETURNING id_operacion`, [id, origen.idCobro, huella, d.monto, d.metodo_pago ?? null, descripcion ?? origen.motivo]);
       await m.query("INSERT INTO finanzas.solicitud_pago(id_operacion,modulo_origen,referencia_externa) VALUES($1,'postventa',$2)", [id_operacion, id]);
       return { creado: true, datos: await this.detalle(m, id_operacion) };
     };
     return this.operation(() => transaccion ? guardar(transaccion) : this.db.transaction('READ COMMITTED', guardar));
+  }
+
+  private async vinoDirectoDePostventa(idOperacion: string): Promise<boolean> {
+    if (!await this.idempotencia.disponible()) return false;
+    const [{ directa }] = await this.db.query(`SELECT EXISTS (
+      SELECT 1 FROM finanzas.procesamiento_externo WHERE emisor='postventa' AND tipo=$1 AND id_operacion=$2
+    ) AS directa`, [TIPO_REEMBOLSO_DIRECTO, idOperacion]);
+    return directa;
   }
 
   decidirOperacion(id: string, d: DecisionOperacionDto, autorizador: number, verificadoPorRrhh = false) {
@@ -200,10 +250,12 @@ export class FinanzasV2Service {
           if (o.id_cobro_origen == null) throw new ConflictException({
             statusCode: 409, codigo: 'REEMBOLSO_HISTORICO_SIN_VINCULO', message: 'Conciliar el reembolso con su pago antes de autorizarlo.',
           });
-          const { idCobro } = await this.verificarReembolso(this.db, o.id_reembolso, Number(o.monto));
-          if (idCobro !== o.id_cobro_origen) throw new ConflictException({
-            statusCode: 409, codigo: 'REFERENCIAS_REEMBOLSO_INCONSISTENTES', message: 'Postventa cambió el pago vinculado al reembolso.',
-          });
+          if (!await this.vinoDirectoDePostventa(id)) {
+            const { idCobro } = await this.verificarReembolso(this.db, o.id_reembolso, Number(o.monto));
+            if (idCobro !== o.id_cobro_origen) throw new ConflictException({
+              statusCode: 409, codigo: 'REFERENCIAS_REEMBOLSO_INCONSISTENTES', message: 'Postventa cambió el pago vinculado al reembolso.',
+            });
+          }
         } else if (o.id_remuneracion) await this.rrhh.validarVigencia(o.id_remuneracion);
         else await this.validarOrigenExterno(o);
       }

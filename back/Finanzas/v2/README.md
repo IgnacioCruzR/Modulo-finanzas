@@ -139,7 +139,7 @@ módulo también en local, manteniendo los fixtures en los demás recursos.
 
 Los contratos nativos y los puntos pendientes están en el
 [modelo y auditoría de integraciones](../../../docs/MODELO_CENTRAL.md#contratos-observados-y-pendientes).
-Los reembolsos requieren la migración 12 y la URL base de Postventa. Ambas rutas comparten el mismo saldo reembolsable y la deduplicación. [Contrato de Postventa](../../../docs/CONTRATO_INTEGRACION_POSTVENTA.md)
+Los reembolsos requieren la migración 12. La recepción directa en `POST /api/finanzas/integracion/postventa/reembolsos` también requiere la migración 13. Las altas por evento ERP y por `/api/finanzas/operaciones` consultan la URL base de Postventa. Configura el Outbox con la URL de notificación para enviar la resolución. [Contrato de Postventa](../../../docs/CONTRATO_INTEGRACION_POSTVENTA.md)
 Las pruebas unitarias se ejecutan con `npm run test:integraciones --prefix back`.
 
 Ver [modelo y migración](../../../docs/MODELO_CENTRAL.md).

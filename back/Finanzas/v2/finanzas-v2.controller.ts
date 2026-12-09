@@ -8,6 +8,7 @@ import { IntegracionComprasService } from './compras/integracion-compras.service
 import { OutboxService } from './outbox/outbox.service';
 import { IntegracionEcommerceService } from './ecommerce/integracion-ecommerce.service';
 import { IdempotenciaService } from './idempotencia/idempotencia.service';
+import { SolicitudPostventaDto } from './postventa/postventa.dto';
 @Injectable()
 export class IdFinanzasPipe implements PipeTransform<string, string> {
   transform(value: string) {
@@ -70,6 +71,13 @@ export class FinanzasV2Controller {
   @Post('operaciones')
   async crearOperacion(@Body() d: CrearOperacionDto, @Res({ passthrough: true }) res: { status(code: number): unknown }) {
     const { creado, datos } = await this.service.crearOperacion(d);
+    res.status(creado ? 201 : 200);
+    return datos;
+  }
+  @Roles(Role.ADMIN)
+  @Post('integracion/postventa/reembolsos')
+  async recibirReembolsoPostventa(@Body() d: SolicitudPostventaDto, @Res({ passthrough: true }) res: { status(code: number): unknown }) {
+    const { creado, datos } = await this.service.recibirReembolsoPostventa(d);
     res.status(creado ? 201 : 200);
     return datos;
   }

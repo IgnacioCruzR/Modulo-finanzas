@@ -5,7 +5,7 @@ import type { Destinatario, NotificacionPago } from '../contratos/integracion-co
 import { esEntornoLocal } from '../entorno-local';
 import { conErroresDb } from '../errores-db';
 import { FiltrosEventosDto } from '../compras/compras.dto';
-import { calcularEspera, clasificarRespuesta, construirNotificacion, FilaEvento, firmarCuerpo, urlWebhookValida } from './notificacion';
+import { calcularEspera, clasificarRespuesta, construirNotificacion, construirResolucionPostventa, FilaEvento, firmarCuerpo, RUTA_RESOLUCION_POSTVENTA, urlWebhookValida } from './notificacion';
 import { ErrorHttpRrhh, RrhhClient } from '../rrhh/rrhh.client';
 import { ResultadoRrhhIncompatible } from '../rrhh/resultado-rrhh';
 
@@ -58,6 +58,9 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
   private get rrhhNativo(){return this.config.get('RRHH_RESULTADOS_ENABLED')==='true'&&this.rrhh.habilitado;}
+  private get resolucionPostventa() {
+    return RUTA_RESOLUCION_POSTVENTA.test(this.destinos.postventa?.pathname ?? '');
+  }
 
   /** Estado del publicador para /salud. */
   get modoPublicador(): 'activo' | 'deshabilitado' | 'sin-destinos' | 'falta-secreto' {
@@ -131,6 +134,8 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
            UPDATE finanzas.evento_outbox SET proximo_intento = NOW() + make_interval(secs => $3)
            WHERE secuencia IN (SELECT e.secuencia FROM finanzas.evento_outbox e
                                WHERE e.estado = 'pendiente' AND e.proximo_intento <= NOW() AND e.destinatario = ANY($1)
+                                 AND (NOT $4::boolean OR e.destinatario <> 'postventa'
+                                   OR e.tipo_evento IN ('pago.ejecutado', 'pago.rechazado'))
                                  AND (e.destinatario<>'rrhh' OR NOT EXISTS (
                                    SELECT 1 FROM finanzas.evento_outbox anterior
                                    WHERE anterior.destinatario='rrhh' AND anterior.agregado_tipo=e.agregado_tipo
@@ -139,7 +144,7 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
                                ORDER BY e.secuencia LIMIT $2 FOR UPDATE OF e SKIP LOCKED)
            RETURNING *)
          SELECT * FROM r ORDER BY secuencia`,
-        [destinatarios, this.lote, arriendo]);
+        [destinatarios, this.lote, arriendo, this.resolucionPostventa]);
       for (const fila of filas) {
         const r = await this.entregar(fila);
         resumen[r === 'entregado' ? 'entregados' : r === 'fallido' ? 'fallidos' : 'reintentos']++;
@@ -151,24 +156,30 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async entregar(fila: FilaPendiente): Promise<'entregado' | 'reintento' | 'fallido'> {
-    const url = this.destinos[fila.destinatario as Destinatario]!;
+    const destino = this.destinos[fila.destinatario as Destinatario]!;
     const notificacion = construirNotificacion(fila);
-    const cuerpo = JSON.stringify(notificacion);
-    const cabeceras: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'Idempotency-Key': notificacion.id_evento,
-      'X-Finanzas-Evento': notificacion.tipo,
-    };
-    if (this.secreto) cabeceras['X-Finanzas-Firma'] = firmarCuerpo(cuerpo, this.secreto);
+    const entrega = fila.destinatario === 'postventa' && this.resolucionPostventa
+      ? construirResolucionPostventa(destino, notificacion)
+      : { url: destino, datos: notificacion };
 
     let clase: ReturnType<typeof clasificarRespuesta>;
     let error: string;
     try {
-      if(fila.destinatario==='rrhh'&&this.rrhhNativo){
+      if (!entrega) {
+        clase = 'definitivo';
+        error = 'Resolución de Postventa sin referencia de reembolso válida';
+      } else if(fila.destinatario==='rrhh'&&this.rrhhNativo){
         await this.rrhh.enviarResultado(notificacion);
         clase='entregado';error='';
       }else{
-        const r = await fetch(url, { method: 'POST', headers: cabeceras, body: cuerpo, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
+        const cuerpo = JSON.stringify(entrega.datos);
+        const cabeceras: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': notificacion.id_evento,
+          'X-Finanzas-Evento': notificacion.tipo,
+        };
+        if (this.secreto) cabeceras['X-Finanzas-Firma'] = firmarCuerpo(cuerpo, this.secreto);
+        const r = await fetch(entrega.url, { method: 'POST', headers: cabeceras, body: cuerpo, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
         void r.body?.cancel().catch(() => undefined);
         clase = clasificarRespuesta(r.status);
         error = `HTTP ${r.status}`;

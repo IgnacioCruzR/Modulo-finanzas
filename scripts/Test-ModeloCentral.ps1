@@ -67,7 +67,7 @@ try {
   foreach ($file in @('13_idempotencia.sql','13_idempotencia.down.sql','13_idempotencia.sql')) { Invoke-TaskSql migracion13_qa "database/local/sql/$file" }
   Invoke-TaskSql erp_local 'database/local/sql/13_idempotencia.sql'
   Invoke-TaskSql erp_local 'database/local/sql/14_integracion_rrhh.sql'
-  Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e INTEGRATION_REEMBOLSO_ADAPTER=http-bridge -e INTEGRATION_REEMBOLSO_URL=http://127.0.0.1:3081/api/postventa/reembolsos -e "JWT_SECRET=$taskJwt" -e ECOMMERCE_AUTORIZADOR_ID=1 -e API_HOST=0.0.0.0 $taskApiImage
+  Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e INTEGRATION_REEMBOLSO_ADAPTER=http-bridge -e INTEGRATION_REEMBOLSO_URL=http://127.0.0.1:3081/api/postventa/reembolsos -e "JWT_SECRET=$taskJwt" -e ECOMMERCE_AUTORIZADOR_ID=1 -e API_HOST=0.0.0.0 -e OUTBOX_PUBLICADOR_ENABLED=true -e OUTBOX_INTERVALO_MS=500 -e OUTBOX_ESPERA_BASE_MS=100 -e 'OUTBOX_POSTVENTA_URL=http://127.0.0.1:3081/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas' $taskApiImage
   $taskReady=$false
   for ($attempt=0; $attempt -lt 30; $attempt++) {
     & docker exec $taskApi node -e "fetch('http://127.0.0.1:3000/api/finanzas/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" *> $null

@@ -42,3 +42,9 @@ export interface NotificacionReembolso extends NotificacionPago {
     obligacion: null;
   };
 }
+
+export interface ResolucionReembolsoPostventa {
+  estado: 'aprobado' | 'rechazado';
+  id_operacion_finanzas: string;
+  detalle: string;
+}

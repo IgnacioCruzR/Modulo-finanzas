@@ -30,6 +30,8 @@ Para la presentación, conservar el archivo `.env.presentacion` y las imágenes 
 
 Si RRHH se publica en otra dirección, ajustar `RRHH_API_URL` y `RRHH_PORTAL_URL` en `.env.presentacion`. Usar una URL accesible desde el contenedor para la API y una URL accesible desde el navegador para el portal. Si cambia `PRESENTACION_FINANZAS_PORT`, ajustar también el destino de Finanzas en el portal de RRHH. Volver a compilar el frontend cuando cambie la URL que incorpora.
 
+Para probar reembolsos entre los módulos, levanta Postventa en el mismo equipo y publica su endpoint de notificación en el puerto `5180`. El Compose apunta a ese puerto desde Docker. Si Postventa usa otro puerto, define `POSTVENTA_LOCAL_PORT` en `.env.presentacion`. [Contrato de Postventa](../../docs/CONTRATO_INTEGRACION_POSTVENTA.md#notificación-de-la-resolución)
+
 Para detener el entorno y conservar sus datos:
 
 ```powershell

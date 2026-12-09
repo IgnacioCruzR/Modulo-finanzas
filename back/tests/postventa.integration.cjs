@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { test } = require('node:test');
+const { setTimeout: esperarTiempo } = require('node:timers/promises');
 const { Client } = require('pg');
 const { prepararPagoPostventa } = require('./postventa-qa.cjs');
 
@@ -140,5 +141,46 @@ test('Postventa consulta el contrato HTTP real del simulador y reserva contra in
     assert.deepEqual(decisiones.map(r => r.body.movimiento.monto).sort(), ['50000.00', '9500.00']);
     assert.deepEqual(await estado(), { ...antes, autorizaciones: antes.autorizaciones + 2, movimientos: antes.movimientos + 2,
       outbox: antes.outbox + 2, saldo_actual: (Number(antes.saldo_actual) - 59500).toFixed(2) });
+  });
+
+  await t.test('Postventa envía el JSON plano y recibe ambas resoluciones con una clave estable en los reintentos', async () => {
+    const destino = '/integracion/postventa/reembolsos';
+    const solicitud = { id: 9301, id_venta: 7011, id_pedido: 97011, monto: '25000.00', estado: 'Pendiente',
+      motivo: 'Devolución de producto', fecha_solicitud: '2026-12-08T15:00:00.000Z' };
+    await esperar(destino, { ...solicitud, monto: '25000.50' }, 400);
+    await esperar(destino, { ...solicitud, id_pedido: 99999 }, 404, 'PAGO_ORIGINAL_NO_ENCONTRADO');
+    const creada = await esperar(destino, solicitud, 201);
+    assert.equal(creada.estado, 'pendiente');
+    assert.equal(creada.id_reembolso, '9301');
+    assert.equal(creada.movimiento, null);
+    assert.equal((await esperar(destino, solicitud, 200)).id_operacion, creada.id_operacion);
+    await esperar(destino, { ...solicitud, motivo: 'Otro motivo' }, 409, 'ID_REEMBOLSO_REUTILIZADO');
+    const aprobada = await esperar(`/operaciones/${creada.id_operacion}/decision`, { decision: 'aprobada', metodo_pago: 'transferencia' }, 200);
+    assert.equal(aprobada.movimiento.monto, '25000.00');
+    assert.equal((await esperar(destino, solicitud, 200)).estado, 'ejecutada');
+
+    const otra = await esperar(destino, { ...solicitud, id: 9302, monto: '1000.00' }, 201);
+    const motivo = 'Documentación incompleta';
+    const rechazada = await esperar(`/operaciones/${otra.id_operacion}/decision`, { decision: 'rechazada', observacion: motivo }, 200);
+    assert.equal(rechazada.movimiento, null);
+
+    for (const [id, operacion, estado, detalle, cantidad] of [
+      [9301, creada.id_operacion, 'aprobado', 'Pago confirmado', 2],
+      [9302, otra.id_operacion, 'rechazado', motivo, 1],
+    ]) {
+      const callback = `http://127.0.0.1:3081/api/postventa/reembolsos/${id}/notificacion-finanzas`;
+      let intentos = [];
+      for (let intento = 0; intento < 40 && intentos.length < cantidad; intento++) {
+        intentos = await (await fetch(callback)).json();
+        if (intentos.length < cantidad) await esperarTiempo(250);
+      }
+      assert.equal(intentos.length, cantidad);
+      assert.ok(intentos[0].clave);
+      for (const intento of intentos) assert.deepEqual(intento, {
+        clave: intentos[0].clave, cuerpo: { estado, id_operacion_finanzas: `FIN-${operacion}`, detalle },
+      });
+      const pendiente = await fila("SELECT intentos FROM finanzas.evento_outbox WHERE agregado_id=$1 AND tipo_evento='pago.solicitado'", [operacion]);
+      assert.equal(pendiente.intentos, 0);
+    }
   });
 });
