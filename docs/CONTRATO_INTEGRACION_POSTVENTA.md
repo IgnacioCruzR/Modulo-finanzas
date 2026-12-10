@@ -63,7 +63,7 @@ Para una API iniciada fuera del Compose, fija `OUTBOX_PUBLICADOR_ENABLED=true` y
 }
 ```
 
-Finanzas envía `aprobado` después de registrar el egreso. Para un rechazo envía `rechazado` y el motivo de la decisión en `detalle`. El identificador de operación usa el prefijo `FIN-` seguido del número interno. Postventa puede deduplicar los reintentos mediante la cabecera `Idempotency-Key`, que conserva su valor para cada resolución. Con la URL dinámica se envían solo resoluciones por `POST`. La consulta `GET /api/finanzas/eventos?destinatario=postventa` sigue exponiendo los eventos del Outbox. [Entrega y reintentos](CONTRATO_INTEGRACION_COMPRAS.md#4-formato-de-notificación)
+Finanzas envía `aprobado` después de registrar el egreso. `Pago confirmado` indica ese registro local. Para un rechazo envía `rechazado` y el motivo de la decisión en `detalle`. Si un registro histórico carece de motivo, el detalle es `Reembolso rechazado`. El identificador de operación usa el prefijo `FIN-` seguido del número interno. Postventa debe deduplicar los reintentos mediante la cabecera `Idempotency-Key`, que conserva su valor para cada resolución. El callback confirma la recepción con `2xx`. La consulta `GET /api/finanzas/eventos?destinatario=postventa` expone el monto, moneda, fecha y movimiento en el sobre del Outbox. [Contratos de salida ERP](CONTRATOS_SALIDA_ERP.md)
 
 ## Respuestas
 

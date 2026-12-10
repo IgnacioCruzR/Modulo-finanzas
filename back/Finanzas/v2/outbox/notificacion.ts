@@ -33,17 +33,21 @@ export function construirNotificacion(fila: FilaEvento): NotificacionPago {
 }
 
 export function construirResolucionPostventa(base: URL, evento: NotificacionPago): { url: URL; datos: ResolucionReembolsoPostventa } | null {
-  const id = evento.datos.referencias.id_reembolso;
+  const { estado, origen, id_operacion, referencias, fecha_ejecucion, movimiento, autorizacion } = evento.datos;
+  const id = referencias.id_reembolso;
   const aprobada = evento.tipo === 'pago.ejecutado';
-  if (evento.datos.origen !== 'reembolso' || !id || !/^[1-9]\d*$/.test(id)
-    || (!aprobada && evento.tipo !== 'pago.rechazado')) return null;
+  if (evento.destinatario !== 'postventa' || origen !== 'reembolso' || !id || !/^[1-9]\d*$/.test(id)
+    || id_operacion !== evento.agregado.id
+    || (!aprobada && evento.tipo !== 'pago.rechazado')
+    || estado !== (aprobada ? 'ejecutada' : 'rechazada')
+    || (aprobada && (!fecha_ejecucion || movimiento?.tipo_flujo !== 'egreso' || !movimiento.id_mov_fin))) return null;
 
   const url = new URL(base);
   url.pathname = url.pathname.replace(/%7Bid_reembolso%7D/i, id);
   return { url, datos: {
     estado: aprobada ? 'aprobado' : 'rechazado',
     id_operacion_finanzas: `FIN-${evento.agregado.id}`,
-    detalle: aprobada ? 'Pago confirmado' : evento.datos.autorizacion?.observacion || 'Reembolso rechazado',
+    detalle: aprobada ? 'Pago confirmado' : autorizacion?.observacion || 'Reembolso rechazado',
   } };
 }
 

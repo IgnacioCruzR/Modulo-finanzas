@@ -167,7 +167,7 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
     try {
       if (!entrega) {
         clase = 'definitivo';
-        error = 'Resolución de Postventa sin referencia de reembolso válida';
+        error = 'Resolución de Postventa incompatible con el contrato';
       } else if(fila.destinatario==='rrhh'&&this.rrhhNativo){
         await this.rrhh.enviarResultado(notificacion);
         clase='entregado';error='';

@@ -5,8 +5,7 @@ Fecha: 8 de diciembre de 2026. Estado: **definición de Finanzas, no acordada co
 Actualización 9 de diciembre: se conserva esta propuesta como antecedente. La
 implementación local en `back/Finanzas/v2/rrhh/` se adapta al formato real de RRHH
 71a5c27 (consulta HTTP, liquidación sin versión y montos con dos decimales), con
-migración 14 y pruebas aisladas. No implementa el sobre propuesto a continuación
-ni presupone un receptor de resultados en RRHH. Configuración en `.env.example`.
+migración 14 y pruebas aisladas. La entrega usa el contrato HTTP vigente de resultados de liquidaciones. La propuesta de sobre que sigue se conserva como antecedente. [Integración local y resultado enviado](INTEGRACION_RRHH_LOCAL.md#endpoints-y-resultado-enviado)
 
 El objetivo es poder planificar y preparar pruebas sin depender de la disponibilidad
 del otro equipo. Las decisiones siguientes son propuestas revisables; no describen

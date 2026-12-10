@@ -43,8 +43,10 @@ export interface NotificacionReembolso extends NotificacionPago {
   };
 }
 
+/** Cuerpo del callback acordado. El ID del reembolso va en la ruta y el UUID en `Idempotency-Key`. */
 export interface ResolucionReembolsoPostventa {
   estado: 'aprobado' | 'rechazado';
   id_operacion_finanzas: string;
+  /** Confirmación del egreso local o motivo del rechazo. */
   detalle: string;
 }

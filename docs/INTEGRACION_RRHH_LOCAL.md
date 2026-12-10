@@ -117,7 +117,7 @@ resultado a `POST /hr/liquidaciones/:id/resultado-financiero`, usando JWT de RRH
 El cuerpo contiene `eventId`, `payrollId`, `financialOperationId` y `status`.
 Al ejecutar agrega `paidAmount`, `executionDate` y `financialMovementId`; al
 rechazar agrega `rejectionReason`. La fecha se convierte al calendario chileno.
-Se conserva el orden por operación y el mismo UUID en los reintentos.
+El consumidor deduplica por `eventId`. El encabezado `Idempotency-Key` contiene el mismo UUID y lo conserva al reenviar. El publicador mantiene el orden por operación. [Tipo del cuerpo enviado](../back/Finanzas/v2/contratos/integracion-rrhh.contrato.ts) · [Contratos de salida ERP](CONTRATOS_SALIDA_ERP.md)
 
 En este contrato, `paidAmount` representa el egreso **registrado localmente**;
 no acredita una transferencia bancaria. El motivo de rechazo admite 255 caracteres
