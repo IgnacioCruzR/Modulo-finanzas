@@ -9,4 +9,5 @@
 \ir /sql/finanzas/12_reembolsos_postventa.sql
 \ir /sql/finanzas/13_idempotencia.sql
 \ir /sql/finanzas/14_integracion_rrhh.sql
+\ir /sql/finanzas/15_integracion_compras_rest.sql
 \ir /sql/finanzas/07_seeders.sql

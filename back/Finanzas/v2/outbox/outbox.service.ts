@@ -51,6 +51,9 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
       if (valor && !url) this.logger.error(`OUTBOX_${destino.toUpperCase()}_URL inválida: se ignora.`);
       if (url) this.destinos[destino] = url;
     }
+    // El contrato REST de Compras consulta resultados; no tiene receptor de eventos.
+    // Se conserva el Outbox histórico sin intentar publicarlo hacia Compras en este modo.
+    if (config.get('COMPRAS_REST_ENABLED') === 'true') delete this.destinos.compras;
     if(this.rrhhNativo){
       const base=urlWebhookValida(config.get<string>('RRHH_BASE_URL'));
       if(base)this.destinos.rrhh=base;

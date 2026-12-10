@@ -156,6 +156,8 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
   const [saving, setSaving] = useState(false);
   const [rrhhEnabled, setRrhhEnabled] = useState(false);
   const [syncingRrhh, setSyncingRrhh] = useState(false);
+  const [comprasRestEnabled, setComprasRestEnabled] = useState(false);
+  const [syncingCompras, setSyncingCompras] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -171,11 +173,24 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
 
   useEffect(() => {
     void refresh();
-    if (currentSession()?.user.role === 'ADMIN') {
+    if (canDecide) {
       void api<{habilitada:boolean}>('/integracion/rrhh/estado')
         .then(estado=>setRrhhEnabled(estado.habilitada)).catch(()=>setRrhhEnabled(false));
+      void api<{habilitada:boolean; migracion:string; seleccion_configurada:boolean}>('/integracion/compras/estado')
+        .then(estado=>setComprasRestEnabled(estado.habilitada && estado.migracion === 'aplicada' && estado.seleccion_configurada)).catch(()=>setComprasRestEnabled(false));
     }
-  }, [refresh]);
+  }, [refresh, canDecide]);
+
+  async function syncCompras() {
+    setSyncingCompras(true);
+    try {
+      const r = await post<{resultados:{creado?:boolean;error?:string}[]}>('/integracion/compras/sincronizar', {});
+      const errores = r.resultados.filter(x=>x.error).length;
+      setFeedback({type: errores ? 'error' : 'success', message: `Compras: ${r.resultados.filter(x=>x.creado).length} solicitudes nuevas. ${errores ? `${errores} OC requieren revisión.` : 'Sin duplicar las ya registradas.'}`});
+      await refresh();
+    } catch (error) { setFeedback({type:'error',message:error instanceof Error ? error.message : 'No se pudo consultar Compras.'}); }
+    finally { setSyncingCompras(false); }
+  }
 
   async function syncRrhh() {
     setSyncingRrhh(true);
@@ -324,6 +339,7 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
         </header>
 
         <div className="cash-disclaimer" role="note"><span aria-hidden="true">i</span><p><strong>Caja local del ERP.</strong> Aprobar ejecuta la operación y actualiza los saldos en PostgreSQL. Los movimientos simulan transferencias bancarias. {session ? 'RRHH verifica la identidad y los permisos.' : 'La identidad y las referencias externas son de prueba.'}</p></div>
+        {comprasRestEnabled && <button className="cash-button secondary" type="button" disabled={syncingCompras} onClick={()=>void syncCompras()}>{syncingCompras ? 'Consultando Compras…' : 'Importar OC completadas de Compras'}</button>}
         {rrhhEnabled && <button className="cash-button secondary" type="button" disabled={syncingRrhh} onClick={()=>void syncRrhh()}>{syncingRrhh?'Consultando RRHH…':'Importar liquidaciones aprobadas de RRHH'}</button>}
 
         {storageError && <div className="cash-alert error" role="alert"><span>{storageError}</span><button type="button" onClick={refresh}>Reintentar</button></div>}

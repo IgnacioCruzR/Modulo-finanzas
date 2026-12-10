@@ -7,6 +7,7 @@ import { IntegracionExternaService } from './integracion-externa.service';
 import { ConflictoIdempotenciaException, IdempotenciaService } from './idempotencia/idempotencia.service';
 import type { SolicitudPostventaDto } from './postventa/postventa.dto';
 import { IntegracionRrhhService } from './rrhh/rrhh.service';
+import { OrdenesComprasRestService } from './compras/ordenes-rest.service';
 type TipoCuenta = 'cobrar' | 'pagar';
 const CUENTAS = {
   cobrar: { tabla: 'finanzas.cuenta_cobrar', pk: 'id_cxc', origen: 'id_venta' },
@@ -29,7 +30,8 @@ const CONFLICTOS_REEMBOLSO = new Set([
 export class FinanzasV2Service {
   private readonly logger = new Logger(FinanzasV2Service.name);
   constructor(private readonly db: DataSource, private readonly externos: IntegracionExternaService,
-    private readonly rrhh: IntegracionRrhhService, private readonly idempotencia: IdempotenciaService) {}
+    private readonly rrhh: IntegracionRrhhService, private readonly idempotencia: IdempotenciaService,
+    private readonly comprasRest: OrdenesComprasRestService) {}
   private operation<T>(action: () => Promise<T>): Promise<T> {
     return conErroresDb(this.logger, async () => {
       try { return await action(); } catch (error) {
@@ -96,6 +98,7 @@ export class FinanzasV2Service {
     return this.operation(() => this.db.transaction('REPEATABLE READ', m => this.detalle(m, id)));
   }
   private async validarOrigenExterno(o: Pick<OperacionFila, 'id_cxc' | 'id_cxp'>) {
+    if (o.id_cxp && this.comprasRest && await this.comprasRest.validarCuentaImportada(o.id_cxp)) return;
     const tipo: TipoCuenta = o.id_cxc != null ? 'cobrar' : 'pagar';
     const c = CUENTAS[tipo];
     const [cuenta] = await this.db.query(`SELECT ${c.origen} AS origen FROM ${c.tabla} WHERE ${c.pk}=$1`, [o.id_cxc ?? o.id_cxp]);

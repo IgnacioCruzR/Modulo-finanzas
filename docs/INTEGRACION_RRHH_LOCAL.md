@@ -19,7 +19,7 @@ No es necesario juntar las redes de los dos proyectos.
 ## Cómo repetir la prueba real de Docker
 
 Requisitos: Docker Desktop iniciado y repositorio RRHH disponible junto a Finanzas.
-Los puertos 3000, 3002, 8080 y 15435 deben estar libres. El script no detiene otros
+Los puertos 3007, 3002, 8080 y 15435 deben estar libres. El script no detiene otros
 servicios si encuentra un puerto ocupado.
 
 Desde la raíz de Finanzas:
@@ -38,7 +38,7 @@ Con `-Mantener`, conserva los contenedores después de pasar las pruebas:
 | Servicio | Dirección |
 |---|---|
 | Interfaz Finanzas | http://localhost:8080 |
-| API Finanzas | http://localhost:3000/api/finanzas |
+| API Finanzas | http://localhost:3007/api/finanzas |
 | API RRHH | http://localhost:3002 |
 
 Acceso de demostración a Finanzas: `admin / Admin123!`.

@@ -1,4 +1,11 @@
 # Contrato de integración Compras ⇄ Finanzas (v1)
+
+> **Flujo histórico basado en facturas y solicitudes.** Para el nuevo MVP propuesto
+> (OC completada, pago completo y consultas REST), ver
+> [Integración Compras REST](INTEGRACION_COMPRAS_REST.md). Esa implementación está
+> preparada y tiene pruebas aisladas con ambos backends reales; permanece deshabilitada
+> para datos reales hasta acordar alcance histórico y montos definitivos. No aplicar este contrato
+> histórico como requisito de facturación del nuevo MVP ni borrar datos anteriores.
 Actualizado: 28 de noviembre de 2026.
 
 Este documento es la propuesta de acuerdo con el equipo de Compras. La fuente de
