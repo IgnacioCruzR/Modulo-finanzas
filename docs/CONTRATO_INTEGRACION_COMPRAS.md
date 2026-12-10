@@ -7,10 +7,12 @@ otros equipos pueden compartirlo junto con el [tipo de sobre común](../back/Fin
 Los POST de Compras reciben los cuerpos planos de este documento. Los sobres propuestos para
 esos mismos cuerpos están en el [estándar de eventos ERP](CONTRATO_EVENTOS_ERP.md#compras-y-finanzas).
 
+Para resultados financieros, el acuerdo vigente es la consulta REST por `referencia_externa`. El sobre Outbox de la sección 4 se conserva como referencia técnica para integraciones por eventos. [Contratos de salida ERP](CONTRATOS_SALIDA_ERP.md)
+
 | Tarea | Entregable |
 |---|---|
 | Definir DTOs y contrato de recepción de facturas validadas | §2 · `RecibirFacturaValidadaDto` en [`compras.dto.ts`](../back/Finanzas/v2/compras/compras.dto.ts) |
-| Definir contrato de solicitudes y resultados de pago | §3 y §4 · `SolicitudPagoComprasDto`, `ResultadoPago`, `NotificacionPago` |
+| Definir contrato de solicitudes y resultados de pago | §3 · `SolicitudPagoComprasDto` y `ResultadoPago` |
 | Implementar migración incremental (DDL y entidades TypeORM) | §6 · [`08_integracion_compras.sql`](../database/local/sql/08_integracion_compras.sql), reversa `.down.sql`, [`compras.entities.ts`](../back/Finanzas/v2/compras/compras.entities.ts) |
 | Implementar persistencia de notificaciones (migración y Outbox) | §5 · tabla `evento_outbox`, disparadores diferidos y [`outbox.service.ts`](../back/Finanzas/v2/outbox/outbox.service.ts) |
 
@@ -109,8 +111,7 @@ Compras debe usar una **nueva** `referencia_externa`: la anterior siempre devuel
 | `id_oc`, `id_proveedor` | Compras | Referencias lógicas, sin FK hacia otros esquemas |
 | `id_operacion` | Finanzas | Operación financiera (la solicitud de pago interna) |
 | `id_factura`, `id_cxp`, `id_solicitud` | Finanzas | Claves internas |
-| `id_mov_fin` | Finanzas | Movimiento de caja: comprobante del pago ejecutado |
-| `id_evento` | Finanzas | UUID de la notificación: deduplicación |
+| `id_mov_fin` | Finanzas | Referencia del egreso registrado en caja |
 
 ### Estados
 ```
@@ -123,8 +124,7 @@ como en el resto del modelo central. Si al aprobar falla la caja o el saldo, la 
 queda `pendiente` y no se emite evento.
 
 ### Resultado
-La respuesta del POST, `GET /integracion/compras/solicitudes-pago/:referencia_externa` y el
-campo `datos` de cada notificación tienen **el mismo formato** (`ResultadoPago`):
+Compras consulta el `ResultadoPago` con `GET /api/finanzas/integracion/compras/solicitudes-pago/{referencia_externa}`. La consulta devuelve `200` con el estado vigente o `404` si la referencia es desconocida. La respuesta del POST original comparte ese formato.
 
 ```json
 {
@@ -146,8 +146,11 @@ campo `datos` de cada notificación tienen **el mismo formato** (`ResultadoPago`
 ```
 `autorizacion` es `null` mientras está pendiente. En un rechazo, `autorizacion.observacion`
 es el motivo y `movimiento` es `null`. `obligacion` refleja el saldo al confirmar la transacción.
+`fecha_ejecucion` e `id_mov_fin` acreditan la ejecución local en caja. La confirmación bancaria requiere evidencia externa.
 
 ## 4. Formato de notificación
+
+Esta sección describe el transporte genérico incluido en Finanzas. El acuerdo de Compras se cumple mediante la consulta REST de la sección 3.
 Cada cambio de estado de una operación genera **un** evento:
 
 | `tipo` | Cuándo |
@@ -242,12 +245,10 @@ Entidades TypeORM: `FacturaProveedor`, `SolicitudPago` y `EventoOutbox` en
 el DDL es la fuente de verdad.
 
 ## 7. Puntos abiertos con Compras
-1. **Autenticación servicio a servicio** de Compras hacia Finanzas y del webhook hacia
-   Compras (hoy: guard local y firma HMAC con secreto compartido).
-2. **URL del webhook** de Compras, o si prefieren consumir por pull.
-3. **Validación del proveedor**: `id_proveedor` y `rut_proveedor` se guardan como referencia;
+1. **Autenticación servicio a servicio** de Compras hacia Finanzas para sus rutas REST.
+2. **Validación del proveedor**: `id_proveedor` y `rut_proveedor` se guardan como referencia;
    no hay adaptador de lectura del maestro de proveedores.
-4. **Notas de crédito y anulación de facturas**: fuera de v1. Hoy las facturas son inmutables.
-5. **Tolerancia de IVA**: Finanzas no recalcula el 19 %; confía en la validación de Compras.
-6. **Facturación parcial de una OC**: confirmar que Compras registra la obligación por el total
+3. **Notas de crédito y anulación de facturas**: fuera de v1. Hoy las facturas son inmutables.
+4. **Tolerancia de IVA**: Finanzas no recalcula el 19 %; confía en la validación de Compras.
+5. **Facturación parcial de una OC**: confirmar que Compras registra la obligación por el total
    de la OC antes de la primera factura parcial.

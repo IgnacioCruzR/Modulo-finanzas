@@ -186,8 +186,10 @@
   border-radius: 999px;
   background: #fff5f3;
   color: #a92224;
+  font-family: inherit;
   font-size: 15px;
   font-weight: 700;
+  cursor: pointer;
 }
 
 .metrics-grid {
@@ -260,6 +262,26 @@
   font-size: clamp(27px, 3vw, 40px);
   font-weight: 700;
   line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.metric-balances {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  color: #29262a;
+}
+
+.metric-balances div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.metric-balances dd {
+  margin: 0;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
@@ -409,6 +431,10 @@
 @media (min-width: 1100px) {
   .dashboard-shell {
     height: 100vh;
+  }
+
+  .dashboard-shell.dashboard-page {
+    height: auto;
   }
 
   .workspace {

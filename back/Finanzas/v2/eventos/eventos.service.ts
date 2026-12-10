@@ -1,12 +1,14 @@
 import { BadRequestException, Inject, Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { CATALOGO_EVENTOS_ERP } from '../contratos/eventos-erp.catalogo';
 import { PROCESADOR_EVENTOS_ERP, type ContextoEmisorEvento, type ProcesadorEventosErp, type SobreEventoEntrante } from './eventos-receptor.port';
+import { exigirPermisoServicio } from './recepcion-servicio.guard';
 
 @Injectable()
 export class EventosService {
   constructor(@Optional() @Inject(PROCESADOR_EVENTOS_ERP) private readonly procesador?: ProcesadorEventosErp) {}
 
   recibir(evento: SobreEventoEntrante, emisor: ContextoEmisorEvento) {
+    exigirPermisoServicio(evento, emisor);
     const soportado = CATALOGO_EVENTOS_ERP.entrada.some(entrada =>
       entrada.fuente === evento.fuente && entrada.tipo === evento.tipo && entrada.version === evento.version);
     if (!soportado) {

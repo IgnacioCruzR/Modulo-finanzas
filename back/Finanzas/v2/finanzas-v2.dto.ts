@@ -23,6 +23,9 @@ export class FiltrosCuentaDto {
   @IsOptional() @Type(() => Number) @IsInt() @IsPositive() @Max(Number.MAX_SAFE_INTEGER) venta?: number;
   @IsOptional() @Type(() => Number) @IsInt() @IsPositive() @Max(Number.MAX_SAFE_INTEGER) orden_compra?: number;
 }
+export class FiltrosDashboardDto {
+  @IsOptional() @IsIn(['3', '6', '12']) meses?: '3' | '6' | '12';
+}
 export class CrearOperacionDto {
   @IsNumber({ maxDecimalPlaces: 2 }) @IsPositive() @Max(9999999999999.99) monto!: number;
   @ValidateIf((_o, v) => v !== undefined && v !== null) @IsIn(METODOS) metodo_pago?: string | null;

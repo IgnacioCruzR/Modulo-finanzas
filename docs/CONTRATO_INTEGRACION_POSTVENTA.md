@@ -43,7 +43,7 @@ Finanzas exige el ID solicitado, `habilitada: true`, `estado: "aprobado"` y un m
 
 ## Recepción y decisión financiera
 
-Enviar `postventa/reembolso.solicitado/1` a `POST /api/finanzas/integracion/eventos`. La ruta común exige JWT con rol `ADMIN` y mantiene la restricción local de SCRUM-43. `POST /api/finanzas/operaciones` conserva el cuerpo plano y usa las mismas reglas. Ambas rutas responden `201` al crear y `200` al repetir una solicitud equivalente. Usar `POST /api/finanzas/operaciones/:id_operacion/decision` para aprobar o rechazar con los permisos vigentes. La recepción solo reserva saldo. [Ejemplo del evento y solicitudes HTTP](GUIA_INTEGRACION_EVENTOS_ERP.md#postventa)
+Enviar `postventa/reembolso.solicitado/1` a `POST /api/finanzas/integracion/eventos` con la `X-Api-Key` de Postventa. `POST /api/finanzas/operaciones` conserva el cuerpo plano y la autenticación JWT de usuario. Ambas rutas responden `201` al crear y `200` al repetir una solicitud equivalente. Usar `POST /api/finanzas/operaciones/:id_operacion/decision` para aprobar o rechazar con los permisos vigentes. La recepción solo reserva saldo. [Autenticación de servicios](AUTENTICACION_SERVICIOS_ERP.md) · [Ejemplo del evento](GUIA_INTEGRACION_EVENTOS_ERP.md#postventa)
 
 La migración 12 vincula la operación al cobro y hace único `id_reembolso` en Finanzas. El reenvío conserva monto, método solicitado y descripción opcional. La descripción es una nota financiera y, cuando se omite, se usa el motivo de Postventa. El UUID se deduplica por Inbox en la ruta común. Un UUID nuevo con la misma clave de negocio recupera el estado vigente. El cambio de método al aprobar conserva la huella de la solicitud original.
 
@@ -51,9 +51,7 @@ La reserva y la aprobación bloquean el cobro original y comprueban que la solic
 
 ## Notificación de la resolución
 
-El Compose de presentación activa el publicador y usa el puerto local `5180`, el mismo que abre el selector de LESGO para Postventa. Postventa debe publicar allí `POST /api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas`. Si el endpoint se publica en otro puerto del mismo equipo, basta con indicar `POSTVENTA_LOCAL_PORT` en `.env.presentacion`. Finanzas sustituye `{id_reembolso}` por el ID de Postventa y envía el `POST` una vez confirmada la decisión.
-
-Para una API iniciada fuera del Compose, fija `OUTBOX_PUBLICADOR_ENABLED=true` y `OUTBOX_POSTVENTA_URL=http://127.0.0.1:5180/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas`. Mantén `{id_reembolso}` literal.
+El publicador arranca deshabilitado. Una vez confirmado el receptor de Postventa, configura `OUTBOX_PUBLICADOR_ENABLED=true`, `OUTBOX_SECRETO` para la firma y `OUTBOX_POSTVENTA_URL` en `.env.integracion`. Por ejemplo, si Postventa usa el puerto `5180` del mismo PC, la URL desde Docker es `http://host.docker.internal:5180/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas`. Con la API de Finanzas iniciada directamente en el host, usa `127.0.0.1` y el puerto pactado. Conserva `{id_reembolso}` literal en la configuración. Finanzas lo sustituye por el ID de Postventa cuando envía la decisión confirmada. [Procedimiento de prueba conjunta](CIERRE_INTEGRACION_ERP.md#procedimiento-para-la-sesión-conjunta)
 
 ```json
 {
@@ -63,7 +61,7 @@ Para una API iniciada fuera del Compose, fija `OUTBOX_PUBLICADOR_ENABLED=true` y
 }
 ```
 
-Finanzas envía `aprobado` después de registrar el egreso. Para un rechazo envía `rechazado` y el motivo de la decisión en `detalle`. El identificador de operación usa el prefijo `FIN-` seguido del número interno. Postventa puede deduplicar los reintentos mediante la cabecera `Idempotency-Key`, que conserva su valor para cada resolución. Con la URL dinámica se envían solo resoluciones por `POST`. La consulta `GET /api/finanzas/eventos?destinatario=postventa` sigue exponiendo los eventos del Outbox. [Entrega y reintentos](CONTRATO_INTEGRACION_COMPRAS.md#4-formato-de-notificación)
+Finanzas envía `aprobado` después de registrar el egreso. `Pago confirmado` indica ese registro local. Para un rechazo envía `rechazado` y el motivo de la decisión en `detalle`. Si un registro histórico carece de motivo, el detalle es `Reembolso rechazado`. El identificador de operación usa el prefijo `FIN-` seguido del número interno. Postventa debe deduplicar los reintentos mediante la cabecera `Idempotency-Key`, que conserva su valor para cada resolución. El callback confirma la recepción con `2xx`. La consulta `GET /api/finanzas/eventos?destinatario=postventa` expone el monto, moneda, fecha y movimiento en el sobre del Outbox. [Contratos de salida ERP](CONTRATOS_SALIDA_ERP.md)
 
 ## Respuestas
 
@@ -78,4 +76,4 @@ Finanzas envía `aprobado` después de registrar el egreso. Para un rechazo env�
 
 - **Unicidad por caso.** El contrato de consulta expone `id_reembolso` y carece de un `id_caso`. Finanzas garantiza una operación por `id_reembolso`. Postventa aplica la regla por caso. Para verificarla de manera independiente hace falta que Postventa confirme la relación unívoca entre caso y reembolso o exponga el identificador del caso. Una venta o un pago pueden tener más de un caso.
 - **Historial previo.** La migración preserva las operaciones existentes. Si encuentra IDs duplicados, detiene la aplicación para conciliación. Los reembolsos pendientes o ejecutados sin cobro vinculado bloquean nuevas reservas y aprobaciones hasta que se concilien sus referencias mediante una migración de datos revisada. Los rechazos financieros pueden cerrar solicitudes históricas pendientes. La reversa exige que el historial de vínculos esté vacío.
-- **Producción.** La recepción común sigue restringida al entorno local. La identidad entre servicios depende de SCRUM-43. Las pruebas consultan un simulador HTTP local del contrato con PostgreSQL efímero.
+- **Pruebas.** El contrato se comprueba con un simulador HTTP local y PostgreSQL efímero.
