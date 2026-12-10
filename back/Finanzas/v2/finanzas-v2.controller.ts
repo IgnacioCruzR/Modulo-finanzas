@@ -7,7 +7,8 @@ import { Roles } from '../../auth/roles.decorator';
 import { IntegracionComprasService } from './compras/integracion-compras.service';
 import { OutboxService } from './outbox/outbox.service';
 import { IntegracionEcommerceService } from './ecommerce/integracion-ecommerce.service';
-
+import { IdempotenciaService } from './idempotencia/idempotencia.service';
+import { SolicitudPostventaDto } from './postventa/postventa.dto';
 @Injectable()
 export class IdFinanzasPipe implements PipeTransform<string, string> {
   transform(value: string) {
@@ -22,6 +23,7 @@ export class FinanzasSaludController {
     private readonly compras: IntegracionComprasService,
     private readonly outbox: OutboxService,
     private readonly ecommerce: IntegracionEcommerceService,
+    private readonly idempotencia: IdempotenciaService,
   ) {}
 
   @Public()
@@ -34,6 +36,7 @@ export class FinanzasSaludController {
       integracion_compras: (await this.compras.disponible()) ? 'activa' : 'migracion-08-pendiente',
       integracion_ecommerce: await this.ecommerce.estado(),
       outbox: this.outbox.modoPublicador,
+      idempotencia: await this.idempotencia.disponible() ? 'persistente' : 'migracion-13-pendiente',
     };
   }
 }
@@ -41,6 +44,11 @@ export class FinanzasSaludController {
 @Controller('api/finanzas')
 export class FinanzasV2Controller {
   constructor(private readonly service: FinanzasV2Service) {}
+  @Roles(Role.ADMIN, Role.CAJERO)
+  @Get('sesion') sesion(@Req() req: { user: { id: number; username: string; role: Role } }) {
+    const { id, username, role } = req.user;
+    return { id, username, role };
+  }
   @Roles(Role.ADMIN)
   @Get('usuario') usuario(@Req() req: { user: { id: number; username: string; email: string; role: Role } }) { return req.user; }
   @Roles(Role.ADMIN, Role.CAJERO)
@@ -67,12 +75,21 @@ export class FinanzasV2Controller {
     return datos;
   }
   @Roles(Role.ADMIN)
+  @Post('integracion/postventa/reembolsos')
+  async recibirReembolsoPostventa(@Body() d: SolicitudPostventaDto, @Res({ passthrough: true }) res: { status(code: number): unknown }) {
+    const { creado, datos } = await this.service.recibirReembolsoPostventa(d);
+    res.status(creado ? 201 : 200);
+    return datos;
+  }
+  @Roles(Role.ADMIN)
   @Post('operaciones/:id/decision') @HttpCode(200)
-  decidir(@Param('id', IdFinanzasPipe) id: string, @Body() d: DecisionOperacionDto, @Req() req: { user: { id: number } }) {
-    return this.service.decidirOperacion(id, d, req.user.id);
+  decidir(@Param('id', IdFinanzasPipe) id: string, @Body() d: DecisionOperacionDto, @Req() req: { user: { id: number; origen?: 'rrhh' } }) {
+    return this.service.decidirOperacion(id, d, req.user.id, req.user.origen === 'rrhh');
   }
   @Roles(Role.ADMIN, Role.CAJERO)
   @Get('caja/saldo') saldo() { return this.service.saldo(); }
+  @Roles(Role.ADMIN, Role.CAJERO)
+  @Get('dashboard') dashboard() { return this.service.resumenDashboard(); }
   @Roles(Role.ADMIN, Role.CAJERO)
   @Get('movimientos') movimientos() { return this.service.movimientos(); }
 }

@@ -32,6 +32,7 @@ export class OperacionFinanciera {
   @Column('bigint', { nullable: true }) id_cxc!: string | null;
   @Column('bigint', { nullable: true }) id_cxp!: string | null;
   @Column('bigint', { nullable: true }) id_reembolso!: string | null;
+  @Column('bigint', { nullable: true }) id_remuneracion!: string | null;
   @Column('numeric', { precision: 15, scale: 2 }) monto!: string;
   @Column('varchar', { length: 30, nullable: true }) metodo_pago!: string | null;
   @Column('varchar', { length: 20 }) estado!: string;

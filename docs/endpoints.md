@@ -267,6 +267,8 @@ Pendiente con E-commerce: correspondencia entre id_venta e id_pedido y endpoint 
 
 ### 7.1. Solicitar reembolso
 
+Postventa puede enviar su JSON a `POST /api/finanzas/integracion/postventa/reembolsos` con JWT de rol `ADMIN`. Finanzas toma `id` como identificador de reembolso y busca el cobro por `id_venta` e `id_pedido`. [Cuerpo de la solicitud](CONTRATO_INTEGRACION_POSTVENTA.md#solicitud-enviada-por-postventa)
+
 `POST /api/finanzas/operaciones`
 
 ```json
@@ -294,6 +296,10 @@ Finanzas consulta la solicitud aprobada en Postventa, verifica el ingreso origin
 | GET | /operaciones?origen=reembolso |
 | GET | /operaciones/:id |
 | GET | /eventos?destinatario=postventa |
+
+### 7.3. Notificar la resolución
+
+Cuando se confirma la decisión, el Outbox envía `POST /api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas` con `estado`, `id_operacion_finanzas` y `detalle`. [Configuración y cuerpo de la resolución](CONTRATO_INTEGRACION_POSTVENTA.md#notificación-de-la-resolución)
 
 ## 8. Gestión de operaciones financieras
 

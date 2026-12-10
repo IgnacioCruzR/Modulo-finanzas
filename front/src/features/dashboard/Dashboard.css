@@ -11,7 +11,7 @@
   min-height: 84px;
   display: flex;
   align-items: center;
-  gap: clamp(20px, 4vw, 60px);
+  gap: clamp(16px, 2vw, 32px);
   padding: 0 3.3%;
   background: #f33435;
   color: #fff;
@@ -118,13 +118,11 @@
   color: #ffe27e;
 }
 
-.notification-wrap,
-.chart-actions {
+.notification-wrap {
   position: relative;
 }
 
-.notification-popover,
-.chart-options {
+.notification-popover {
   position: absolute;
   z-index: 5;
   top: calc(100% + 8px);
@@ -257,29 +255,17 @@
 }
 
 .metric-value {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 9px;
   margin: 0;
   color: #29262a;
   font-size: clamp(27px, 3vw, 40px);
   font-weight: 700;
   line-height: 1.05;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
-.metric-change {
-  font-size: 0.68em;
-  font-weight: 600;
-}
-
-.metric-change.is-positive {
-  color: #18834a;
-}
-
-.metric-change.is-negative {
-  color: #c72f31;
+.dashboard-notice {
+  margin: 12px 0 0;
+  color: #5f5658;
 }
 
 .chart-card {
@@ -310,30 +296,29 @@
   line-height: 1.15;
 }
 
-.icon-button {
-  display: inline-grid;
-  place-items: center;
-  border: 0;
-  background: transparent;
-  color: #29262a;
-  cursor: pointer;
+.dashboard-load-error {
+  min-height: 0;
+  align-items: flex-start;
+  padding: 20px;
 }
 
-.chart-menu-button {
-  width: 35px;
-  height: 32px;
-  border-radius: 6px;
-  font-size: 19px;
+.dashboard-load-error h2 {
+  margin: 0;
+}
+
+.dashboard-load-error p {
+  margin: 8px 0 14px;
+}
+
+.dashboard-load-error button {
+  padding: 8px 14px;
+  border: 1px solid #a92224;
+  border-radius: 8px;
+  background: #fff5f3;
+  color: #a92224;
+  font: inherit;
   font-weight: 700;
-  letter-spacing: 1px;
-}
-
-.chart-menu-button:hover {
-  background: #f1f1f1;
-}
-
-.chart-options {
-  top: calc(100% + 4px);
+  cursor: pointer;
 }
 
 .chart-scroll {
@@ -455,7 +440,7 @@
   }
 }
 
-@media (max-width: 1300px) {
+@media (max-width: 1550px) {
   .action-label {
     position: absolute;
     width: 1px;

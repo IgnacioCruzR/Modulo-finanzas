@@ -1,10 +1,12 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { RrhhClient } from '../../../auth/rrhh.client';
 import { esEntornoLocal } from '../entorno-local';
 import type { ReembolsoPostventa } from '../contratos/integracion-postventa.contrato';
 import { AdaptadorReferencia, RecursoExterno } from './adaptador-referencia';
 import { PuenteHttp } from './puente-http';
 import { PuenteReembolso } from './puente-reembolso';
+import { RrhhClient as RrhhLiquidacionesClient } from '../rrhh/rrhh.client';
 
 export const ADAPTADORES_REFERENCIAS = Symbol('ADAPTADORES_REFERENCIAS');
 export type AdaptadoresReferencias = Readonly<Record<Exclude<RecursoExterno, 'reembolso'>, AdaptadorReferencia> & {
@@ -47,14 +49,21 @@ function configurarAdaptador<T = never>(config: ConfigService, fuente: typeof FU
     if (!Number.isInteger(timeout) || timeout < 1 || timeout > 30000) return noDisponible('tiempo de espera inválido.');
     return new Puente(url, timeout);
   }
+  if (seleccionado === 'rrhh' && fuente.clave === 'INTEGRATION_USUARIO') {
+    const cliente = new RrhhLiquidacionesClient(config);
+    return { async consultar(id) { await cliente.validarAutorizador(id); return 'valida'; } };
+  }
   return noDisponible('contrato de validación pendiente o adaptador sin configurar.');
 }
 
 export function crearAdaptadoresReferencias(config: ConfigService): AdaptadoresReferencias {
+  const rrhh = new RrhhClient(config);
   return {
     venta: configurarAdaptador(config, FUENTES.venta),
     orden_compra: configurarAdaptador(config, FUENTES.orden_compra),
     reembolso: configurarAdaptador(config, FUENTES.reembolso, PuenteReembolso),
-    usuario: configurarAdaptador(config, FUENTES.usuario),
+    usuario: rrhh.habilitado
+      ? { async consultar(id) { return await rrhh.puedeAutorizarSistema(id) ? 'valida' : 'no_habilitada'; } }
+      : configurarAdaptador(config, FUENTES.usuario),
   };
 }

@@ -1,15 +1,53 @@
 # Uso local
+
+## Presentación con RRHH
+
+Con Docker Desktop y el entorno habitual de RRHH en ejecución, Finanzas encuentra la API en `3002` y el portal en `8081`. La sesión del portal permite consultar los permisos vigentes de la cuenta. El script genera la contraseña del PostgreSQL local de Finanzas en `.env.presentacion` si falta.
+
+Desde Finanzas, ejecutar:
+
+```powershell
+.\scripts\Iniciar-Presentacion.ps1
+```
+
+Abrir el [portal LESGO](http://localhost:8081), iniciar sesión con el correo y la contraseña de una cuenta de empleado de RRHH con acceso a Finanzas y seleccionar **Finanzas**. El portal abre [Finanzas](http://localhost:5179) con la misma sesión. El Compose de Finanzas incluye su API, su frontend y su base PostgreSQL local.
+
+El usuario `admin` de demostración puede abrir el selector de módulos. Si lo usaste, cierra la sesión en LESGO antes de entrar a Finanzas con tu cuenta de empleado. Para consultar el correo de una cuenta habilitada, desde RRHH abre **Usuarios y roles**, filtra por **Finanzas** y marca **Mostrar solo usuarios con acceso a Finanzas**.
+
+| Rol de la cuenta de RRHH | Resultado esperado |
+| --- | --- |
+| `JEFE_FINANZAS` | Puede consultar y decidir movimientos de caja. |
+| `ANALISTA_FINANZAS` | Puede consultar y solicitar movimientos. |
+| `ANALISTA_VENTAS` sin roles de Finanzas | Finanzas responde `403` si se usa esa sesión. |
+
+Los cobros automáticos con tarjeta verifican su autorizador de sistema mediante `RRHH_MODULE_API_KEY` cuando RRHH ya tiene una clave para Finanzas.
+
+Para la presentación, conservar el archivo `.env.presentacion` y las imágenes y ejecutar el siguiente comando. Docker reutiliza las imágenes locales sin descargar ni compilar.
+
+```powershell
+.\scripts\Iniciar-Presentacion.ps1 -SinCompilar
+```
+
+Si RRHH se publica en otra dirección, ajustar `RRHH_API_URL` y `RRHH_PORTAL_URL` en `.env.presentacion`. Usar una URL accesible desde el contenedor para la API y una URL accesible desde el navegador para el portal. Si cambia `PRESENTACION_FINANZAS_PORT`, ajustar también el destino de Finanzas en el portal de RRHH. Volver a compilar el frontend cuando cambie la URL que incorpora.
+
+Para probar reembolsos entre los módulos, levanta Postventa en el mismo equipo y publica su endpoint de notificación en el puerto `5180`. El Compose apunta a ese puerto desde Docker. Si Postventa usa otro puerto, define `POSTVENTA_LOCAL_PORT` en `.env.presentacion`. [Contrato de Postventa](../../docs/CONTRATO_INTEGRACION_POSTVENTA.md#notificación-de-la-resolución)
+
+Para detener el entorno y conservar sus datos:
+
+```powershell
+docker compose --env-file .env.presentacion stop
+```
 ## Base compartida del profesor (Neon)
 Completa `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` y `JWT_SECRET` en el
 `.env` privado.
 Mantén `DB_SSL=true`, `APP_ENV=production`, `MOCK_AUTH_ENABLED=false` e
-`INTEGRATION_MODE=http` para Neon. El Compose principal inicia la API y el frontend.
+`INTEGRATION_MODE=http` para Neon. Inicia la API directamente para cargar ese `.env`.
 
 ```powershell
-docker compose up -d --build --wait
+npm.cmd run start:dev --prefix back
 ```
 
-El frontend sigue en localhost:8080. Con Neon, `/api/finanzas/salud` comprueba la
+Con Neon, `/api/finanzas/salud` comprueba la
 conexión a la base compartida `si2_22026`, esquema `finanzas`. El administrador y
 las referencias de prueba están restringidos al entorno local. Mantén el archivo
 fuera de Git. Los pasos de migración y seeders de esta guía corresponden a las
@@ -21,17 +59,16 @@ Si tu red requiere una CA para npm, guarda el certificado en `.npm-ca.local` y
 construye las imágenes con el secreto de BuildKit desde la raíz.
 
 ```powershell
-docker build --secret id=npm_ca,src=.npm-ca.local -t finanzas-local-api ./back
-docker build --secret id=npm_ca,src=.npm-ca.local -t finanzas-local-frontend ./front
-docker compose up -d --no-build --wait
+docker build --secret id=npm_ca,src=.npm-ca.local -t lesgo-presentacion-api ./back
+docker build --secret id=npm_ca,src=.npm-ca.local --build-arg VITE_RRHH_PORTAL_URL=http://localhost:8081 -t lesgo-presentacion-frontend ./front
+.\scripts\Iniciar-Presentacion.ps1 -SinCompilar
 ```
 
 `.npm-ca.local` queda fuera de Git y se monta como secreto durante el build.
 
-## Arranque local
+## Recuperar un volumen local anterior
 
-Compose usa la base externa. Para recuperar una instalación local anterior,
-monta el volumen existente en un contenedor PostgreSQL separado. La configuración
+Monta el volumen anterior en un contenedor PostgreSQL separado. La configuración
 anterior de este equipo se conserva en `.env.local`.
 
 ```powershell
@@ -64,7 +101,7 @@ Reconstruir e iniciar los tres servicios cuando la migración haya confirmado.
 No repetir 06 sobre una base ya migrada. Detalles y bloqueos en
 [MODELO_CENTRAL.md](../../docs/MODELO_CENTRAL.md).
 
-El script de pruebas aplica 01, 02, 04, 06, 08, 09, 10, 11 y 12 a una base efímera.
+El script de pruebas aplica 01, 02, 04, 06 y 08 a 15 a una base efímera.
 
 Para habilitar el receptor común en una base local existente, aplicar la migración 11 después de la 10:
 
@@ -74,14 +111,6 @@ Get-Content -Raw -Encoding utf8 database/local/sql/11_evento_inbox.sql | docker 
 
 La reversa `11_evento_inbox.down.sql` elimina el Inbox vacío. PostgreSQL rechaza la reversa cuando hay recepciones confirmadas para conservar su historial de idempotencia. [Receptor común](../../back/Finanzas/v2/README.md#receptor-común-de-eventos-erp)
 
-Para habilitar los seguimientos administrativos de CRM en la base local, aplicar la migración 15 después de la 11.
-
-```powershell
-Get-Content -Raw -Encoding utf8 database/local/sql/15_seguimientos_crm.sql | docker exec -i finanzas-postgres-local psql -U erp_user -d erp_local -v ON_ERROR_STOP=1
-```
-
-La campana de Finanzas muestra los seguimientos al iniciar sesión con una cuenta de rol `ADMIN`. [Contrato de CRM](../../docs/CONTRATO_INTEGRACION_CRM.md)
-
 Después de la 11, aplicar la migración 12 para vincular los reembolsos a sus cobros originales.
 
 ```powershell
@@ -89,6 +118,8 @@ Get-Content -Raw -Encoding utf8 database/local/sql/12_reembolsos_postventa.sql |
 ```
 
 Conciliar los `id_reembolso` duplicados antes de migrar. Conciliar también los reembolsos pendientes o ejecutados sin cobro vinculado antes de abrir nuevas reservas o aprobar egresos. La reversa requiere un historial de vínculos vacío. [Contrato de Postventa](../../docs/CONTRATO_INTEGRACION_POSTVENTA.md#límites-conocidos)
+
+Para actualizar una base local existente, continuar con las migraciones pendientes en orden. La 13 habilita la idempotencia financiera, la 14 habilita liquidaciones de RRHH y la 15 habilita los seguimientos administrativos de CRM. La 15 usa el Inbox de la 11, por lo que una base que ya tenga CRM puede incorporar la 13 y la 14 sin repetir la 15. Las instalaciones nuevas de presentación aplican las migraciones al crear la base. [Idempotencia US14](../../docs/IDEMPOTENCIA_US14.md) · [RRHH local](../../docs/INTEGRACION_RRHH_LOCAL.md) · [Contrato de CRM](../../docs/CONTRATO_INTEGRACION_CRM.md)
 
 ## Datos de desarrollo
 ```powershell

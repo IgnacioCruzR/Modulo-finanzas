@@ -24,13 +24,20 @@ import { PROCESADOR_EVENTOS_ERP } from './eventos/eventos-receptor.port';
 import { IntegracionCrmController, NotificacionesCrmController } from './crm/crm.controller';
 import { SeguimientosCrmService } from './crm/crm.service';
 
+import { IdempotenciaService } from './idempotencia/idempotencia.service';
+import { IdempotenciaController } from './idempotencia/idempotencia.controller';
+import { RrhhClient } from './rrhh/rrhh.client';
+import { IntegracionRrhhService } from './rrhh/rrhh.service';
+import { IntegracionRrhhController } from './rrhh/rrhh.controller';
+
 @Module({
   imports: [TypeOrmModule.forFeature([...ENTIDADES_V2, ...ENTIDADES_INTEGRACION, ...ENTIDADES_ECOMMERCE])],
   controllers: [FinanzasV2Controller, FinanzasSaludController, IntegracionComprasController, IntegracionEcommerceController, EventosController,
-    IntegracionCrmController, NotificacionesCrmController],
+    IdempotenciaController, IntegracionRrhhController, IntegracionCrmController, NotificacionesCrmController],
   providers: [
     FinanzasV2Service, IdFinanzasPipe, IntegracionExternaService, IntegracionComprasService, OutboxService, EventosLocalGuard,
-    IntegracionEcommerceService, EventosService, EventoInboxService, EventosDistribuidorService, SeguimientosCrmService,
+    IntegracionEcommerceService, EventosService, EventoInboxService, EventosDistribuidorService, IdempotenciaService,
+    RrhhClient, IntegracionRrhhService, SeguimientosCrmService,
     { provide: PROCESADOR_EVENTOS_ERP, useExisting: EventosDistribuidorService },
     { provide: ADAPTADORES_REFERENCIAS, inject: [ConfigService], useFactory: crearAdaptadoresReferencias },
     { provide: APP_FILTER, useClass: ErroresRecepcionEventosFilter },

@@ -6,6 +6,7 @@ const fecha = '2025-11-21T13:05:00Z';
 const clavePago = venta => `QA-POSTVENTA-${venta}`;
 
 function crearPuentePostventa(opciones = {}) {
+  const resoluciones = new Map();
   const registros = new Map([
     ['9001', { monto: 2 }], ['9002', { monto: 3 }],
     ['9101', { monto: 10 }], ['9103', { monto: 1 }], ['9104', { monto: 1 }],
@@ -18,7 +19,19 @@ function crearPuentePostventa(opciones = {}) {
     ['9214', { monto: 1000, moneda: 'USD' }], ['9215', { monto: 1000, habilitada: false }],
     ['9216', { monto: 1000, id_venta: '7008' }],
   ]);
-  return createServer((req, res) => {
+  return createServer(async (req, res) => {
+    const idResolucion = /^\/api\/postventa\/reembolsos\/(\d+)\/notificacion-finanzas$/.exec(req.url)?.[1];
+    if (idResolucion) {
+      const intentos = resoluciones.get(idResolucion) ?? [];
+      res.setHeader('Content-Type', 'application/json');
+      if (req.method === 'GET') return res.end(JSON.stringify(intentos));
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      intentos.push({ cuerpo: JSON.parse(Buffer.concat(chunks)), clave: req.headers['idempotency-key'] });
+      resoluciones.set(idResolucion, intentos);
+      res.statusCode = idResolucion === '9301' && intentos.length === 1 ? 503 : 200;
+      return res.end('{}');
+    }
     const id = /^\/api\/postventa\/reembolsos\/(\d+)$/.exec(req.url)?.[1];
     const detalle = registros.get(id);
     res.setHeader('Content-Type', 'application/json');

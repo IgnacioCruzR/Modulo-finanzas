@@ -1,5 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { CrmNotifications, cerrarSesionNotificaciones } from '../../features/notifications/CrmNotifications';
+import { rrhhPortal, useFinanceSession } from '../../app/FinanceSession';
+import { CrmNotifications } from '../../features/notifications/CrmNotifications';
+import { clearFinanceToken } from '../services/api/session-token';
+import { currentSession, setSession } from '../services/api/session';
 
 export type FinancePage = 'Dashboard' | 'Registro de pagos' | 'Registrar pago' | 'Emisión de informes' | 'Configuraciones';
 
@@ -115,6 +118,7 @@ export function FinanceLayout({
   children: ReactNode;
 }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const session = useFinanceSession() ?? currentSession()?.user;
 
   return (
     <div className={`dashboard-shell ${layoutClassName}`.trim()}>
@@ -140,7 +144,7 @@ export function FinanceLayout({
         <div className="header-actions">
           <button className="header-action" type="button" aria-label="Mi Perfil">
             <Icon name="user" size={21} />
-            <span className="action-label">Mi Perfil</span>
+            <span className="action-label">{session?.username ?? 'Mi Perfil'}</span>
           </button>
           <div className="notification-wrap">
             <button
@@ -154,12 +158,12 @@ export function FinanceLayout({
               <Icon name="bell" size={22} />
               <span className="action-label">Notificaciones</span>
             </button>
-            {notificationsOpen && <CrmNotifications />}
+            {notificationsOpen && <CrmNotifications key={session?.id} puedeConsultar={session?.role === 'ADMIN'} />}
           </div>
-          <button className="header-action" type="button" aria-label="Cerrar sesión"
-            onClick={() => { cerrarSesionNotificaciones(); setNotificationsOpen(false); }}>
+          <button className="header-action" type="button" aria-label={rrhhPortal ? 'Volver al portal LESGO' : 'Cerrar sesión'}
+            onClick={rrhhPortal ? () => { clearFinanceToken(); window.location.assign(rrhhPortal); } : () => setSession(null)}>
             <Icon name="logout" size={21} />
-            <span className="action-label">Cerrar sesión</span>
+            <span className="action-label">{rrhhPortal ? 'Volver al portal' : 'Cerrar sesión'}</span>
           </button>
         </div>
       </header>

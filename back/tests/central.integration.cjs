@@ -22,9 +22,9 @@ async function invalidTransaction(sql) {
 test('Modelo central: migración, API e integridad PostgreSQL', async t => {
   await db.connect();
   try {
-    await t.test('preserva historial, saldo y diez FK internas con las migraciones hasta la 12', async () => {
-      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE'")).n, 12);
-      assert.equal((await scalar("SELECT count(*)::int n FROM pg_constraint WHERE connamespace='finanzas'::regnamespace AND contype='f'")).n, 10);
+    await t.test('preserva historial, saldo y las FK internas con las migraciones hasta la 14', async () => {
+      assert.equal((await scalar("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema='finanzas' AND table_type='BASE TABLE'")).n, 16);
+      assert.equal((await scalar("SELECT count(*)::int n FROM pg_constraint WHERE connamespace='finanzas'::regnamespace AND contype='f'")).n, 17);
       assert.equal((await scalar('SELECT saldo_actual FROM finanzas.v_saldo_caja')).saldo_actual, '10030000.00');
       assert.equal((await scalar('SELECT count(*)::int n FROM finanzas.operacion_financiera')).n, 4);
       // 06 quitó terceros y cuotas de las seis tablas centrales. Las tablas de integración (08, 09)
@@ -40,6 +40,59 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       assert.equal((await fetch(base + '/operaciones')).status, 401);
       await req('/pagos', undefined, 404);
       await req('/operaciones/1/ejecutar', {}, 404);
+    });
+    await t.test('dashboard agrupa los últimos doce meses y suma solo movimientos de caja', async () => {
+      const { ingresos, egresos, flujo_neto, meses } = await req('/dashboard');
+      const { mes } = await scalar("SELECT to_char(NOW() AT TIME ZONE 'America/Santiago', 'YYYY-MM') AS mes");
+      assert.equal(ingresos, '150000.00');
+      assert.equal(egresos, '120000.00');
+      assert.equal(flujo_neto, '30000.00');
+      assert.equal(meses.length, 12);
+      assert.equal(new Set(meses.map(item => item.mes)).size, 12);
+      assert.deepEqual(meses.at(-1), { mes, ingresos, egresos });
+      assert.ok(meses.slice(0, -1).every(item => item.ingresos === '0' && item.egresos === '0'));
+    });
+    await t.test('las seis PK y las cinco FK centrales tienen las columnas y destinos correctos y están validadas', async () => {
+      const centrales = ['cuenta_cobrar', 'cuenta_pagar', 'operacion_financiera', 'autorizacion_financiera', 'movimiento_financiero', 'cuenta_financiera'];
+      const { rows } = await db.query(`
+        SELECT t.relname AS tabla, c.contype AS tipo, c.convalidated AS validada,
+          ARRAY(SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY k(id, pos)
+                JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.id ORDER BY k.pos) AS columnas,
+          n.nspname AS esquema_destino, r.relname AS destino,
+          ARRAY(SELECT a.attname::text FROM unnest(c.confkey) WITH ORDINALITY k(id, pos)
+                JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=k.id ORDER BY k.pos) AS columnas_destino
+        FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
+        LEFT JOIN pg_class r ON r.oid=c.confrelid LEFT JOIN pg_namespace n ON n.oid=r.relnamespace
+        WHERE c.connamespace='finanzas'::regnamespace AND t.relname=ANY($1::text[])
+          AND (c.contype='p' OR (c.contype='f' AND r.relname=ANY($1::text[])))`, [centrales]);
+      assert.equal(rows.length, 11);
+      assert.ok(rows.every(r => r.validada));
+      assert.deepEqual(rows.filter(r => r.tipo === 'p').map(r => `${r.tabla}.${r.columnas.join(',')}`).sort(), [
+        'cuenta_cobrar.id_cxc', 'cuenta_pagar.id_cxp', 'operacion_financiera.id_operacion',
+        'autorizacion_financiera.id_autorizacion', 'movimiento_financiero.id_mov_fin', 'cuenta_financiera.id_cuenta',
+      ].sort());
+      assert.deepEqual(rows.filter(r => r.tipo === 'f').map(r => `${r.tabla}.${r.columnas.join(',')}->${r.esquema_destino}.${r.destino}.${r.columnas_destino.join(',')}`).sort(), [
+        'operacion_financiera.id_cxc->finanzas.cuenta_cobrar.id_cxc',
+        'operacion_financiera.id_cxp->finanzas.cuenta_pagar.id_cxp',
+        'autorizacion_financiera.id_operacion->finanzas.operacion_financiera.id_operacion',
+        'movimiento_financiero.id_operacion->finanzas.operacion_financiera.id_operacion',
+        'movimiento_financiero.id_cuenta->finanzas.cuenta_financiera.id_cuenta',
+      ].sort());
+    });
+    await t.test('PostgreSQL rechaza PK duplicadas y referencias huérfanas en las cinco FK centrales', async () => {
+      const casos = [
+        ["INSERT INTO finanzas.cuenta_cobrar(id_cxc,id_venta,monto_total,saldo_pendiente) OVERRIDING SYSTEM VALUE SELECT id_cxc,9000001,1,1 FROM finanzas.cuenta_cobrar LIMIT 1", '23505'],
+        ["INSERT INTO finanzas.operacion_financiera(id_cxc,monto) VALUES(9223372036854775807,1)", '23503'],
+        ["INSERT INTO finanzas.operacion_financiera(id_cxp,monto) VALUES(9223372036854775807,1)", '23503'],
+        ["INSERT INTO finanzas.autorizacion_financiera(id_operacion,id_autorizador,decision) VALUES(9223372036854775807,1,'aprobada')", '23503'],
+        ["INSERT INTO finanzas.movimiento_financiero(id_operacion,id_cuenta,tipo_flujo,monto) VALUES(9223372036854775807,1,'ingreso',1)", '23503'],
+        ["WITH o AS (INSERT INTO finanzas.operacion_financiera(id_cxp,monto) SELECT id_cxp,1 FROM finanzas.cuenta_pagar WHERE id_oc=75 RETURNING id_operacion) INSERT INTO finanzas.movimiento_financiero(id_operacion,id_cuenta,tipo_flujo,monto) SELECT id_operacion,2,'egreso',1 FROM o", '23503'],
+      ];
+      for (const [sql, codigo] of casos) {
+        await db.query('BEGIN');
+        try { await assert.rejects(db.query(sql), e => e.code === codigo); }
+        finally { await db.query('ROLLBACK'); }
+      }
     });
     let cxc, cxp, finalizada;
     await t.test('crea obligaciones sin terceros ni cuotas y valida integración y fechas', async () => {
@@ -67,8 +120,10 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       await req('/operaciones', { monto: 101, id_cxc: Number(cxc.id_cxc) }, 409);
     });
     await t.test('aprobar ejecuta en una llamada; método obligatorio solo al ejecutar', async () => {
+      const resumenAntes = await req('/dashboard');
       const op = await req('/operaciones', { id_cxc: Number(cxc.id_cxc), id_cxp: null, monto: 50 }, 201);
       assert.equal(op.metodo_pago, null);
+      assert.deepEqual(await req('/dashboard'), resumenAntes);
       await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'aprobada' }, 400);
       assert.equal((await req('/operaciones/' + op.id_operacion)).autorizacion, null);
       finalizada = await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'aprobada', metodo_pago: 'transferencia' });
@@ -76,6 +131,10 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       assert.equal(finalizada.movimiento.monto, '50.00');
       assert.equal(finalizada.autorizacion.decision, 'aprobada');
       assert.equal((await req('/cuentas-cobrar/' + cxc.id_cxc)).saldo_pendiente, '50.00');
+      const resumenDespues = await req('/dashboard');
+      assert.equal(resumenDespues.ingresos, '150050.00');
+      assert.equal(resumenDespues.egresos, resumenAntes.egresos);
+      assert.equal(resumenDespues.flujo_neto, '30050.00');
       await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'aprobada' }, 409);
     });
     await t.test('rechazo exige motivo y no mueve caja', async () => {

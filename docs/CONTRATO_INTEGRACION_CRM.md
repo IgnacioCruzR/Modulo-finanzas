@@ -42,7 +42,7 @@ El Inbox deduplica el UUID por fuente y compara el instante de emisión y los da
 
 ## Consulta y lectura en Finanzas
 
-Las rutas internas requieren JWT de `ADMIN`, que la campana obtiene con el inicio de sesión existente de Finanzas.
+Las rutas internas requieren el JWT de la sesión activa de Finanzas con rol `ADMIN`. En la presentación se reutiliza la sesión de RRHH iniciada en LESGO.
 
 | Método y ruta | Respuesta |
 | --- | --- |

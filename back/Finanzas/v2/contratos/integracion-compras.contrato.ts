@@ -25,7 +25,7 @@ export const ESTADOS_PAGO = ['pendiente', 'rechazada', 'ejecutada'] as const;
 export const TIPO_EVENTO_FACTURA_VALIDADA = 'factura.validada' as const;
 export const TIPO_EVENTO_SOLICITUD_PAGO = 'pago.solicitado' as const;
 export const TIPOS_EVENTO = ['pago.solicitado', 'pago.rechazado', 'pago.ejecutado'] as const;
-export const DESTINATARIOS = ['compras', 'ventas', 'postventa'] as const;
+export const DESTINATARIOS = ['compras', 'ventas', 'postventa', 'rrhh'] as const;
 
 export type TipoDte = typeof TIPOS_DTE[number];
 export type MetodoPago = typeof METODOS_PAGO[number];
@@ -123,7 +123,7 @@ export type EventoSolicitudPago = EventoErp<
 export interface ResultadoPago {
   id_operacion: string;
   estado: EstadoPago;
-  origen: 'cobro' | 'proveedor' | 'reembolso';
+  origen: 'cobro' | 'proveedor' | 'reembolso' | 'remuneracion';
   monto: string;
   moneda: 'CLP';
   metodo_pago: MetodoPago | null;
@@ -145,6 +145,7 @@ export interface ResultadoPago {
     id_factura?: string; id_factura_compras?: string;
     id_proveedor?: string; rut_proveedor?: string; tipo_dte?: TipoDte; folio?: string;
     id_cxc?: string; id_venta?: string; id_reembolso?: string;
+    id_remuneracion?: string; id_liquidacion?: string; id_empleado?: string; id_contrato?: string;
   };
   /** Estado de la cuenta por pagar/cobrar al confirmar la transacción. null para reembolsos. */
   obligacion: { estado: EstadoObligacion; saldo_pendiente: string } | null;
@@ -157,6 +158,15 @@ export interface ResultadoPago {
   } | null;
   /** Solo cuando estado = ejecutada. */
   movimiento: { id_mov_fin: string; tipo_flujo: 'ingreso' | 'egreso'; fecha_movimiento: string } | null;
+  /** Solo para remuneraciones importadas desde RRHH (migración 12). */
+  remuneracion?: {
+    period: string; scheduledPaymentDate: string; financialOperationId: string;
+    financialAuthorizationStatus: 'pendiente' | 'rechazada' | 'autorizada';
+    registeredAmount: string; paymentExecutionDate: string | null;
+    financialMovementId: string | null; rejectionReason: string | null;
+    bankConfirmation: 'no_integrada'; paidAmount: null;
+  };
+  autorizador_rrhh?: { employeeId: string; role: 'JEFE_FINANZAS'; verifiedAt: string } | null;
 }
 
 // ---------------------------------------------------------------------------

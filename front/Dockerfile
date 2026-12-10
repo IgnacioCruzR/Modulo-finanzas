@@ -1,5 +1,7 @@
 FROM node:22-alpine AS build
 WORKDIR /app
+ARG VITE_RRHH_PORTAL_URL
+ENV VITE_RRHH_PORTAL_URL=${VITE_RRHH_PORTAL_URL}
 COPY package*.json ./
 RUN --mount=type=secret,id=npm_ca \
     if [ -f /run/secrets/npm_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/npm_ca; fi; \

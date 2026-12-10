@@ -1,8 +1,26 @@
 # Contrato de reembolsos Postventa–Finanzas v1
 
-Postventa aprueba comercialmente la devolución y mantiene una solicitud por caso. Finanzas valida la referencia, registra una operación pendiente y conserva la autorización financiera y la ejecución. Cada solicitud debe ser parcial respecto del ingreso original.
+Postventa mantiene una solicitud por caso. Finanzas vincula la solicitud al ingreso original, reserva saldo y registra una operación pendiente de decisión financiera. Cada solicitud debe ser parcial respecto del ingreso original.
 
-## Consulta confirmada
+## Solicitud enviada por Postventa
+
+Enviar `POST /api/finanzas/integracion/postventa/reembolsos` con `Content-Type: application/json` y un JWT autorizado con rol `ADMIN`. Se requieren las migraciones 12 y 13. Este flujo usa el cobro registrado en Finanzas como respaldo de la solicitud.
+
+```json
+{
+  "id": 9001,
+  "id_venta": 3001,
+  "id_pedido": 9001,
+  "monto": "25000.00",
+  "estado": "Pendiente",
+  "motivo": "Devolución de producto",
+  "fecha_solicitud": "2026-12-08T15:00:00.000Z"
+}
+```
+
+`id` identifica el reembolso en Postventa. Venta y pedido deben identificar un único cobro registrado y ejecutado. El monto debe representar pesos chilenos enteros y positivos. Finanzas devuelve `201` al crear la operación, `200` con su estado vigente al repetir una solicitud equivalente y `409 ID_REEMBOLSO_REUTILIZADO` si el mismo ID llega con datos diferentes. Usar una de las vías de recepción para cada ID de reembolso.
+
+## Consulta para el evento ERP y la solicitud desde Finanzas
 
 `GET /api/postventa/reembolsos/:id_reembolso` responde `200 application/json`. Configurar `INTEGRATION_REEMBOLSO_ADAPTER=http-bridge` y `INTEGRATION_REEMBOLSO_URL` con la URL base terminada en `/api/postventa/reembolsos`. El adaptador agrega el ID y usa `INTEGRATION_TIMEOUT_MS`.
 
@@ -29,7 +47,23 @@ Enviar `postventa/reembolso.solicitado/1` a `POST /api/finanzas/integracion/even
 
 La migración 12 vincula la operación al cobro y hace único `id_reembolso` en Finanzas. El reenvío conserva monto, método solicitado y descripción opcional. La descripción es una nota financiera y, cuando se omite, se usa el motivo de Postventa. El UUID se deduplica por Inbox en la ruta común. Un UUID nuevo con la misma clave de negocio recupera el estado vigente. El cambio de método al aprobar conserva la huella de la solicitud original.
 
-La reserva y la aprobación bloquean el cobro original y comprueban que la solicitud sea estrictamente menor que el ingreso y que la suma de reembolsos pendientes y ejecutados no lo supere. Un rechazo libera la reserva al confirmar. El Outbox publica `pago.solicitado`, `pago.ejecutado` o `pago.rechazado` con `destinatario: "postventa"`, `datos.referencias.id_reembolso` y la referencia de la solicitud. [Migración 12](../database/local/sql/12_reembolsos_postventa.sql) · [Outbox](CONTRATO_INTEGRACION_COMPRAS.md#4-formato-de-notificación)
+La reserva y la aprobación bloquean el cobro original y comprueban que la solicitud sea estrictamente menor que el ingreso y que la suma de reembolsos pendientes y ejecutados no lo supere. Un rechazo libera la reserva al confirmar. [Migración 12](../database/local/sql/12_reembolsos_postventa.sql)
+
+## Notificación de la resolución
+
+El Compose de presentación activa el publicador y usa el puerto local `5180`, el mismo que abre el selector de LESGO para Postventa. Postventa debe publicar allí `POST /api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas`. Si el endpoint se publica en otro puerto del mismo equipo, basta con indicar `POSTVENTA_LOCAL_PORT` en `.env.presentacion`. Finanzas sustituye `{id_reembolso}` por el ID de Postventa y envía el `POST` una vez confirmada la decisión.
+
+Para una API iniciada fuera del Compose, fija `OUTBOX_PUBLICADOR_ENABLED=true` y `OUTBOX_POSTVENTA_URL=http://127.0.0.1:5180/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas`. Mantén `{id_reembolso}` literal.
+
+```json
+{
+  "estado": "aprobado",
+  "id_operacion_finanzas": "FIN-12345",
+  "detalle": "Pago confirmado"
+}
+```
+
+Finanzas envía `aprobado` después de registrar el egreso. Para un rechazo envía `rechazado` y el motivo de la decisión en `detalle`. El identificador de operación usa el prefijo `FIN-` seguido del número interno. Postventa puede deduplicar los reintentos mediante la cabecera `Idempotency-Key`, que conserva su valor para cada resolución. Con la URL dinámica se envían solo resoluciones por `POST`. La consulta `GET /api/finanzas/eventos?destinatario=postventa` sigue exponiendo los eventos del Outbox. [Entrega y reintentos](CONTRATO_INTEGRACION_COMPRAS.md#4-formato-de-notificación)
 
 ## Respuestas
 
@@ -37,7 +71,7 @@ La reserva y la aprobación bloquean el cobro original y comprueban que la solic
 |---|---|
 | `400` | `MONTO_REEMBOLSO_INVALIDO`, `REFERENCIA_REEMBOLSO_INVALIDA` o error de formato del sobre. |
 | `404` | `REEMBOLSO_NO_ENCONTRADO` o `PAGO_ORIGINAL_NO_ENCONTRADO`. |
-| `409` | `REEMBOLSO_NO_APROBADO`, `MONTO_REEMBOLSO_INCONSISTENTE`, `REFERENCIAS_REEMBOLSO_INCONSISTENTES`, `PAGO_ORIGINAL_NO_EJECUTADO`, `REEMBOLSO_TOTAL_NO_ADMITIDO`, `SALDO_REEMBOLSABLE_INSUFICIENTE`, `REEMBOLSO_HISTORICO_SIN_VINCULO`, `ID_REEMBOLSO_REUTILIZADO` o `ID_EVENTO_REUTILIZADO`. |
+| `409` | `PAGO_ORIGINAL_AMBIGUO`, `REEMBOLSO_NO_APROBADO`, `MONTO_REEMBOLSO_INCONSISTENTE`, `REFERENCIAS_REEMBOLSO_INCONSISTENTES`, `PAGO_ORIGINAL_NO_EJECUTADO`, `REEMBOLSO_TOTAL_NO_ADMITIDO`, `SALDO_REEMBOLSABLE_INSUFICIENTE`, `REEMBOLSO_HISTORICO_SIN_VINCULO`, `ID_REEMBOLSO_REUTILIZADO` o `ID_EVENTO_REUTILIZADO`. |
 | `503` | `REEMBOLSO_NO_VERIFICABLE` por fallo de Postventa o respuesta incompatible, o `REEMBOLSO_NO_CONFIGURADO` si falta la migración 12. |
 
 ## Límites conocidos

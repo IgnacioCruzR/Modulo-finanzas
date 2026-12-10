@@ -5,6 +5,7 @@ const { ConfigService } = require('@nestjs/config');
 const { IntegracionExternaService } = require('../dist/Finanzas/v2/integracion-externa.service');
 const { crearAdaptadoresReferencias } = require('../dist/Finanzas/v2/integraciones/adaptadores');
 const { cuentas } = require('./tomas-seed.expected.json');
+const fetch = require('./auth-helper.cjs').crearFetchAutenticado(`http://127.0.0.1:${process.env.PORT ?? 3000}`);
 if (process.env.FINANZAS_TEST_ISOLATED !== '1' || process.env.DB_NAME !== 'erp_local' || !['db', '127.0.0.1'].includes(process.env.DB_HOST)) throw new Error('Solo se admite la base efímera.');
 
 test('diez registros de Tomas: importes originales, integridad y consultas', async () => {

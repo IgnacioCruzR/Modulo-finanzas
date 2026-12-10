@@ -20,8 +20,7 @@ las operaciones de caja usan la demostración en `localStorage`. Se retiraron
 nuestro formulario conectado, el cliente compartido y las pruebas automatizadas
 para que el equipo implemente esas tareas. Los archivos originales se conservan.
 
-Para usar Docker, completa el `.env` con la conexión externa y ejecuta desde la raíz
-`docker compose up -d --build --wait`. Abre http://localhost:8080. [Guía de arranque](../database/local/USO_LOCAL.md)
+Para usar Docker, ejecuta `.\scripts\Iniciar-Presentacion.ps1` desde la raíz de Finanzas. Inicia sesión en el portal de RRHH y selecciona Finanzas. [Guía de arranque](../database/local/USO_LOCAL.md)
 
 La API NestJS activa permite consultar cuentas por cobrar y procesar pagos en
 tres pasos: crear una solicitud, aprobarla o rechazarla y ejecutarla. El frontend
@@ -37,9 +36,7 @@ La API expone `GET /api/finanzas/cuentas-cobrar`,
 **Nota técnica:** `finanzas.cuenta_financiera` opera con una única caja,
 restringida a `id_cuenta = 1`.
 
-La vista inicial presenta el dashboard del mockup con indicadores y un gráfico
-mensual de demostración; los datos se reemplazarán por información de la API
-cuando el backend esté disponible.
+El dashboard consulta `/api/finanzas/dashboard` y muestra los ingresos, los egresos y el flujo neto de caja de los últimos 12 meses, incluido el mes en curso.
 
 ## Requisitos
 

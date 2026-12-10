@@ -3,6 +3,7 @@ const { randomUUID } = require('node:crypto');
 const { createServer } = require('node:http');
 const { test } = require('node:test');
 const { Client } = require('pg');
+const { IdempotenciaService } = require('../dist/Finanzas/v2/idempotencia/idempotencia.service');
 
 if (process.env.FINANZAS_TEST_ISOLATED !== '1' || process.env.DB_NAME !== 'erp_local' || !['db', '127.0.0.1'].includes(process.env.DB_HOST)) {
   throw new Error('Esta suite solo admite PostgreSQL efímero.');
@@ -175,7 +176,7 @@ test('Distribución de eventos ERP con NestJS y PostgreSQL efímero', async t =>
       const valores = { APP_ENV: 'test', DB_NAME: conexion.database, DB_HOST: conexion.host, INTEGRATION_MODE: 'local-fixtures' };
       const config = { get: clave => valores[clave] };
       const externos = new IntegracionExternaService(config, crearAdaptadoresReferencias(config));
-      const ecommerce = new IntegracionEcommerceService(orm, externos, config, new EventoInboxService(orm));
+      const ecommerce = new IntegracionEcommerceService(orm, externos, config, new EventoInboxService(orm), new IdempotenciaService(orm));
       const inicial = await estado();
       const e = cobro(7008, 'tarjeta');
       for (const id of [undefined, '999999']) {
@@ -216,8 +217,9 @@ test('Distribución de eventos ERP con NestJS y PostgreSQL efímero', async t =>
         INTEGRATION_VENTA_ADAPTER: 'http-bridge', INTEGRATION_VENTA_URL: url });
       const externos = new IntegracionExternaService(config, crearAdaptadoresReferencias(config));
       const inbox = new EventoInboxService(orm);
-      const distribuidor = new EventosDistribuidorService(new IntegracionEcommerceService(orm, externos, config, inbox),
-        new IntegracionComprasService(orm, externos), inbox, new EventosLocalGuard(config), new FinanzasV2Service(orm, externos));
+      const idempotencia = new IdempotenciaService(orm);
+      const distribuidor = new EventosDistribuidorService(new IntegracionEcommerceService(orm, externos, config, inbox, idempotencia),
+        new IntegracionComprasService(orm, externos, idempotencia), inbox, new EventosLocalGuard(config), new FinanzasV2Service(orm, externos));
       const inicial = await estado();
       const emisor = { modo: 'servicio', id_servicio: 'principal-qa', fuentes: ['ecommerce'] };
       const error = (status, codigo) => e => e.getStatus() === status && e.getResponse().codigo === codigo;
