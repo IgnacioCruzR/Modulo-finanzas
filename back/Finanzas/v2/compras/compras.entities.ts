@@ -48,6 +48,8 @@ export class EventoOutbox {
   @Column('varchar', { length: 12, default: 'pendiente' }) estado!: string;
   @Column('integer', { default: 0 }) intentos!: number;
   @Column('timestamptz') proximo_intento!: Date;
+  @Column('uuid', { nullable: true }) reserva_token!: string | null;
+  @Column('timestamptz', { nullable: true }) reserva_vence_en!: Date | null;
   @Column('text', { nullable: true }) ultimo_error!: string | null;
   @Column('timestamptz') fecha_creacion!: Date;
   @Column('timestamptz', { nullable: true }) fecha_publicacion!: Date | null;

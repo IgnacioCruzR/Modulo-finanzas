@@ -23,7 +23,7 @@ En el primer inicio, el script crea `.env.integracion` con la contraseña de Pos
 
 Desde otros contenedores en Docker Desktop, usa `http://host.docker.internal:5179` como base de Finanzas. Desde el host, usa `http://127.0.0.1:5179`. En el [portal LESGO](http://localhost:8081), inicia sesión con el correo y contraseña de un empleado activo con acceso a Finanzas y selecciona **Finanzas**. El rol `JEFE_FINANZAS` permite decidir operaciones y `ANALISTA_FINANZAS` permite consultarlas y solicitarlas. [Autenticación entre servicios](../../docs/AUTENTICACION_SERVICIOS_ERP.md)
 
-El perfil integrado usa adaptadores HTTP y deshabilita la autenticación simulada y los datos de prueba. Inicializa el volumen propio con 01, 02, 04, 06 y 08 a 15. La comprobación de salud del frontend consulta también a la API a través del proxy. Verifica `estado=ok`, `integracion=http` y, con la configuración inicial, `outbox=deshabilitado`.
+El perfil integrado usa adaptadores HTTP y deshabilita la autenticación simulada y los datos de prueba. Inicializa el volumen propio con 01, 02, 04, 06 y 08 a 17. La comprobación de salud del frontend consulta también a la API a través del proxy. Verifica `estado=ok`, `integracion=http` y, con la configuración inicial, `outbox=deshabilitado`.
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:5179/api/finanzas/salud
@@ -95,7 +95,7 @@ Reconstruir e iniciar los tres servicios cuando la migración haya confirmado.
 No repetir 06 sobre una base ya migrada. Detalles y bloqueos en
 [MODELO_CENTRAL.md](../../docs/MODELO_CENTRAL.md).
 
-El script de pruebas aplica 01, 02, 04, 06 y 08 a 15 a una base efímera.
+El script de pruebas aplica 01, 02, 04, 06, 08 a 15 y 17 a bases efímeras.
 
 Para habilitar el receptor común en una base local existente, aplicar la migración 11 después de la 10:
 
@@ -114,6 +114,20 @@ Get-Content -Raw -Encoding utf8 database/local/sql/12_reembolsos_postventa.sql |
 Conciliar los `id_reembolso` duplicados antes de migrar. Conciliar también los reembolsos pendientes o ejecutados sin cobro vinculado antes de abrir nuevas reservas o aprobar egresos. La reversa requiere un historial de vínculos vacío. [Contrato de Postventa](../../docs/CONTRATO_INTEGRACION_POSTVENTA.md#límites-conocidos)
 
 Para actualizar una base local existente, continuar con las migraciones pendientes en orden. La 13 habilita la idempotencia financiera, la 14 habilita liquidaciones de RRHH y la 15 habilita los seguimientos administrativos de CRM. La 15 usa el Inbox de la 11, por lo que una base que ya tenga CRM puede incorporar la 13 y la 14 sin repetir la 15. [Idempotencia US14](../../docs/IDEMPOTENCIA_US14.md) · [RRHH local](../../docs/INTEGRACION_RRHH_LOCAL.md) · [Contrato de CRM](../../docs/CONTRATO_INTEGRACION_CRM.md)
+
+### Actualizar Outbox a la migración 17
+
+En un volumen integrado existente, detén todas las instancias del publicador anterior
+y respalda la base local. Con su contenedor PostgreSQL en ejecución, aplica el SQL
+una vez. Sustituye el usuario y la base si personalizaste el archivo de entorno.
+
+```powershell
+docker compose --env-file .env.integracion -p lesgo-finanzas-integracion stop api
+docker compose --env-file .env.integracion -p lesgo-finanzas-integracion exec -T postgres psql -U finanzas -d erp_local -v ON_ERROR_STOP=1 -f /sql/finanzas/17_outbox_reservas.sql
+```
+
+Tras verificar que `psql` terminó correctamente, inicia la API nueva con
+`scripts/Iniciar-Presentacion.ps1`. La migración conserva los eventos y sus estados.
 
 ## Datos de desarrollo
 ```powershell

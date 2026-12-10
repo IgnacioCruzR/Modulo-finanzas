@@ -218,12 +218,15 @@ devuelve `{ "eventos": [...], "ultima_secuencia": "12" }`. El consumidor guarda
 - `UNIQUE (agregado_tipo, agregado_id, tipo_evento)` garantiza un evento por transición.
 - El contenido es inmutable. Un evento publicado no vuelve a pendiente y solo los publicados se
   pueden purgar.
-- El publicador reclama lotes con `FOR UPDATE SKIP LOCKED` y un plazo de arriendo
-  (`proximo_intento`): varias instancias de la API no envían el mismo evento a la vez, y si una
-  cae, el evento vuelve a quedar disponible.
+- El publicador reserva un evento justo antes de enviarlo con `FOR UPDATE SKIP LOCKED`.
+  La migración 17 separa `reserva_token` y `reserva_vence_en` de la fecha de reintento.
+  Solo el titular de una reserva vigente puede registrar el resultado.
+  Una reserva vencida vuelve a quedar disponible tras una caída.
+  Si se pierde una respuesta, el reenvío conserva el UUID y el mismo
+  `Idempotency-Key` para que el receptor deduplique. [Actualización local](../database/local/USO_LOCAL.md#actualizar-outbox-a-la-migración-17)
 - Monitoreo: `GET /api/finanzas/eventos/resumen` y el campo `outbox` de `/salud`.
 
-Variables: `OUTBOX_PUBLICADOR_ENABLED`, `OUTBOX_INTERVALO_MS` (5000), `OUTBOX_LOTE` (20),
+Variables: `OUTBOX_PUBLICADOR_ENABLED`, `OUTBOX_INTERVALO_MS` (5000), `OUTBOX_LOTE` (hasta 20 eventos por ciclo por defecto),
 `OUTBOX_MAX_INTENTOS` (10), `OUTBOX_TIMEOUT_MS` (5000), `OUTBOX_ESPERA_BASE_MS` (5000),
 `OUTBOX_{COMPRAS,VENTAS,POSTVENTA}_URL` y `OUTBOX_SECRETO`.
 

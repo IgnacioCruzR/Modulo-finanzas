@@ -9,7 +9,7 @@ import { calcularEspera, clasificarRespuesta, construirNotificacion, construirRe
 import { ErrorHttpRrhh, RrhhClient } from '../rrhh/rrhh.client';
 import { ResultadoRrhhIncompatible } from '../rrhh/resultado-rrhh';
 
-interface FilaPendiente extends FilaEvento { intentos: number }
+interface FilaReservada extends FilaEvento { intentos: number; reserva_token: string }
 export interface ResumenPublicacion { entregados: number; reintentos: number; fallidos: number }
 
 function entero(valor: unknown, defecto: number, min: number, max: number): number {
@@ -129,28 +129,36 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
     if (this.ejecutando || destinatarios.length === 0) return resumen;
     this.ejecutando = true;
     try {
-      // Reclama el lote con un plazo de arrendamiento: otra instancia no lo toma
-      // mientras se envía, y si esta cae, el evento vuelve a estar disponible.
-      const arriendo = Math.ceil((this.timeoutMs * 2) / 1000) + 5;
-      const filas: FilaPendiente[] = await this.db.query(
-        `WITH r AS (
-           UPDATE finanzas.evento_outbox SET proximo_intento = NOW() + make_interval(secs => $3)
-           WHERE secuencia IN (SELECT e.secuencia FROM finanzas.evento_outbox e
-                               WHERE e.estado = 'pendiente' AND e.proximo_intento <= NOW() AND e.destinatario = ANY($1)
-                                 AND (NOT $4::boolean OR e.destinatario <> 'postventa'
-                                   OR e.tipo_evento IN ('pago.ejecutado', 'pago.rechazado'))
-                                 AND (e.destinatario<>'rrhh' OR NOT EXISTS (
-                                   SELECT 1 FROM finanzas.evento_outbox anterior
-                                   WHERE anterior.destinatario='rrhh' AND anterior.agregado_tipo=e.agregado_tipo
-                                     AND anterior.agregado_id=e.agregado_id AND anterior.secuencia<e.secuencia
-                                     AND anterior.estado<>'publicado'))
-                               ORDER BY e.secuencia LIMIT $2 FOR UPDATE OF e SKIP LOCKED)
-           RETURNING *)
-         SELECT * FROM r ORDER BY secuencia`,
-        [destinatarios, this.lote, arriendo, this.resolucionPostventa]);
-      for (const fila of filas) {
-        const r = await this.entregar(fila);
-        resumen[r === 'entregado' ? 'entregados' : r === 'fallido' ? 'fallidos' : 'reintentos']++;
+      const plazoWeb = Math.ceil(this.timeoutMs / 1000) + 5;
+      // RRHH nativo puede iniciar sesión y repetir ambos POST al renovar un JWT.
+      const timeoutRrhh = entero(this.config.get('INTEGRATION_TIMEOUT_MS'), 5000, 1, 30_000);
+      const plazoRrhh = this.rrhhNativo ? Math.ceil(4 * timeoutRrhh / 1000) + 5 : plazoWeb;
+      for (let i = 0; i < this.lote; i++) {
+        const [fila]: FilaReservada[] = await this.db.query(
+          `WITH candidato AS (
+             SELECT e.secuencia FROM finanzas.evento_outbox e
+             WHERE e.estado = 'pendiente' AND e.proximo_intento <= statement_timestamp()
+               AND (e.reserva_vence_en IS NULL OR e.reserva_vence_en <= statement_timestamp())
+               AND e.destinatario = ANY($1)
+               AND (NOT $4::boolean OR e.destinatario <> 'postventa'
+                 OR e.tipo_evento IN ('pago.ejecutado', 'pago.rechazado'))
+               AND (e.destinatario <> 'rrhh' OR NOT EXISTS (
+                 SELECT 1 FROM finanzas.evento_outbox anterior
+                 WHERE anterior.destinatario = 'rrhh' AND anterior.agregado_tipo = e.agregado_tipo
+                   AND anterior.agregado_id = e.agregado_id AND anterior.secuencia < e.secuencia
+                   AND anterior.estado <> 'publicado'))
+             ORDER BY e.secuencia LIMIT 1 FOR UPDATE OF e SKIP LOCKED
+           ), reserva AS (
+             UPDATE finanzas.evento_outbox e SET reserva_token = gen_random_uuid(),
+               reserva_vence_en = clock_timestamp() + make_interval(secs =>
+                 CASE WHEN e.destinatario = 'rrhh' THEN $3::int ELSE $2::int END)
+             FROM candidato WHERE e.secuencia = candidato.secuencia
+             RETURNING e.*
+           ) SELECT * FROM reserva`,
+          [destinatarios, plazoWeb, plazoRrhh, this.resolucionPostventa]);
+        if (!fila) break;
+        const resultado = await this.entregar(fila);
+        if (resultado) resumen[resultado]++;
       }
       return resumen;
     } finally {
@@ -158,7 +166,7 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
-  private async entregar(fila: FilaPendiente): Promise<'entregado' | 'reintento' | 'fallido'> {
+  private async entregar(fila: FilaReservada): Promise<keyof ResumenPublicacion | null> {
     const destino = this.destinos[fila.destinatario as Destinatario]!;
     const notificacion = construirNotificacion(fila);
     const entrega = fila.destinatario === 'postventa' && this.resolucionPostventa
@@ -193,20 +201,27 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
         :(e as Error)?.name === 'TimeoutError' ? 'Tiempo de espera agotado' : 'Destino no disponible';
     }
 
-    if (clase === 'entregado') {
-      await this.db.query(
-        `UPDATE finanzas.evento_outbox SET estado = 'publicado', fecha_publicacion = NOW(), intentos = intentos + 1, ultimo_error = NULL
-         WHERE secuencia = $1 AND estado = 'pendiente'`, [fila.secuencia]);
-      return 'entregado';
-    }
     const intentos = Number(fila.intentos) + 1;
     const final = clase === 'definitivo' || intentos >= this.maxIntentos;
+    const estado = clase === 'entregado' ? 'publicado' : final ? 'fallido' : 'pendiente';
     const espera = Math.ceil(calcularEspera(intentos, this.esperaBaseMs, this.esperaMaxMs) / 1000);
-    await this.db.query(
-      `UPDATE finanzas.evento_outbox SET intentos = $2, ultimo_error = $3, estado = $4, proximo_intento = NOW() + make_interval(secs => $5)
-       WHERE secuencia = $1 AND estado = 'pendiente'`,
-      [fila.secuencia, intentos, error, final ? 'fallido' : 'pendiente', espera]);
-    if (final) this.logger.warn(`Evento ${notificacion.id_evento} marcado fallido tras ${intentos} intento(s): ${error}.`);
-    return final ? 'fallido' : 'reintento';
+    const [confirmada] = await this.db.query(
+      `WITH reserva AS MATERIALIZED (
+         SELECT secuencia, reserva_vence_en FROM finanzas.evento_outbox
+         WHERE secuencia = $1 AND estado = 'pendiente' AND reserva_token = $2
+         FOR UPDATE
+       ), entrega AS (
+         UPDATE finanzas.evento_outbox e SET estado = $3::varchar, intentos = e.intentos + 1, ultimo_error = $4,
+           fecha_publicacion = CASE WHEN $3::varchar = 'publicado' THEN clock_timestamp() END,
+           proximo_intento = CASE WHEN $3::varchar = 'publicado' THEN e.proximo_intento
+             ELSE clock_timestamp() + make_interval(secs => $5) END,
+           reserva_token = NULL, reserva_vence_en = NULL
+         FROM reserva WHERE e.secuencia = reserva.secuencia AND reserva.reserva_vence_en > clock_timestamp()
+         RETURNING e.secuencia
+       ) SELECT secuencia FROM entrega`,
+      [fila.secuencia, fila.reserva_token, estado, estado === 'publicado' ? null : error, espera]);
+    if (!confirmada) return null;
+    if (estado === 'fallido') this.logger.warn(`Evento ${notificacion.id_evento} marcado fallido tras ${intentos} intento(s): ${error}.`);
+    return estado === 'publicado' ? 'entregados' : estado === 'fallido' ? 'fallidos' : 'reintentos';
   }
 }
