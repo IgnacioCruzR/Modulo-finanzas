@@ -14,3 +14,8 @@
 \ir /sql/finanzas/16_integracion_compras_rest.sql
 \ir /sql/finanzas/17_outbox_reservas.sql
 \ir /sql/finanzas/18_postventa_validacion.sql
+\set finanzas_seed_demo false
+\getenv finanzas_seed_demo FINANZAS_SEED_DEMO
+\if :finanzas_seed_demo
+\ir /sql/finanzas/07_seeders.sql
+\endif

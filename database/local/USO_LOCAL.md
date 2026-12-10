@@ -2,7 +2,7 @@
 
 ## Integración local en un mismo PC
 
-Inicia Docker Desktop y los módulos que vayas a conectar, cada uno en su puerto. Para iniciar sesión en Finanzas, RRHH debe estar disponible. Desde la raíz de Finanzas, usa el mismo script para iniciar y detener el entorno.
+Inicia Docker Desktop y el portal de RRHH en `http://localhost:8081`. Su enlace a Finanzas debe apuntar a `http://localhost:8083`. Desde la raíz de Finanzas, usa el mismo script para iniciar y detener el entorno con `compose.yaml`.
 
 ```powershell
 .\scripts\Iniciar-Presentacion.ps1
@@ -10,23 +10,25 @@ Inicia Docker Desktop y los módulos que vayas a conectar, cada uno en su puerto
 .\scripts\Iniciar-Presentacion.ps1 -Detener
 ```
 
-En el primer inicio, el script crea `.env.integracion` con la contraseña de PostgreSQL, el secreto JWT y claves independientes para los cuatro emisores. Edita ese archivo privado si necesitas otros puertos, URLs o claves ya acordadas. Ejecuta de nuevo el comando de inicio para recrear los servicios que cambiaron. Usa `-SinCompilar` cuando las imágenes ya existan y quieras reutilizarlas, salvo si cambió `RRHH_PORTAL_URL`, que se incorpora al compilar el frontend.
+El script usa `.env` por defecto y conserva `.env.integracion` si ya existe. En el archivo privado seleccionado, configura el mismo `JWT_SECRET` que usa RRHH. Recíbelo por un canal seguro y reemplaza cualquier valor de demostración antes de salir del entorno local. El script genera la contraseña del PostgreSQL local si falta. Usa `-ArchivoEnv` para elegir otro archivo y `-SinCompilar` para reutilizar imágenes si `RRHH_PORTAL_URL` sigue igual.
 
-| Configuración en `.env.integracion` | Valor o uso |
+| Configuración en el archivo privado | Valor o uso |
 | --- | --- |
-| `FINANZAS_PORT` | `5179`. El frontend y la API usan el mismo origen mediante el proxy. Si cambias el puerto, actualiza también la URL de Finanzas en el portal de RRHH y en los módulos que llaman a la API. |
-| `FINANZAS_DB_NAME`, `FINANZAS_DB_USER`, `FINANZAS_DB_PASSWORD` | Base y usuario del PostgreSQL del Compose. Solo se inicializan al crear el volumen. PostgreSQL y el puerto interno de NestJS quedan dentro de Compose. |
+| `FINANZAS_PORT`, `FINANZAS_API_PORT` | `8083` y `3002`. El navegador llama a la API a través del proxy del frontend. |
+| `FINANZAS_DB_NAME`, `FINANZAS_DB_USER`, `FINANZAS_DB_PASSWORD` | Base y usuario de PostgreSQL, inicializados al crear el volumen. PostgreSQL utiliza la red privada del proyecto. |
 | `RRHH_PORTAL_URL` | `http://localhost:8081`. URL que abre el navegador. |
-| `RRHH_API_URL`, `RRHH_BASE_URL` | `http://host.docker.internal:3002`. URL del puerto publicado por RRHH, vista desde Docker Desktop. La primera se usa para verificar la sesión y la segunda para liquidaciones. |
+| `RRHH_API_URL`, `RRHH_BASE_URL` | `http://host.docker.internal:3008` por el puerto publicado, o `http://rrhh-backend:3000` en la red central. La primera se usa para sesiones y la segunda para liquidaciones. |
 | `ERP_API_KEY_COMPRAS`, `ERP_API_KEY_ECOMMERCE`, `ERP_API_KEY_POSTVENTA`, `ERP_API_KEY_CRM` | Comparte con cada equipo solo su clave de recepción `X-Api-Key`. `RRHH_MODULE_API_KEY` es la credencial registrada en RRHH para las consultas de Finanzas. |
 | `INTEGRATION_*_ADAPTER`, `INTEGRATION_*_URL` | Usa `http-bridge` y la URL accesible desde Docker cuando el módulo confirme el contrato. Deja el adaptador en `pendiente` hasta entonces. |
 
-Desde otros contenedores en Docker Desktop, usa `http://host.docker.internal:5179` como base de Finanzas. Desde el host, usa `http://127.0.0.1:5179`. En el [portal LESGO](http://localhost:8081), inicia sesión con el correo y contraseña de un empleado activo con acceso a Finanzas y selecciona **Finanzas**. El rol `JEFE_FINANZAS` permite decidir operaciones y `ANALISTA_FINANZAS` permite consultarlas y solicitarlas. [Autenticación entre servicios](../../docs/AUTENTICACION_SERVICIOS_ERP.md)
+Para compartir la red `erp` del adjunto de RRHH, inicia los otros módulos desde su Compose dejando Finanzas a cargo de este repositorio. Configura `FINANZAS_ERP_NETWORK=erp-central_erp`, `FINANZAS_ERP_NETWORK_EXTERNAL=true` y las dos URLs internas de RRHH indicadas arriba. E-Commerce podrá llamar a `http://finanzas-api:3000` desde `ecommerce-backend` en esa red.
 
-El perfil integrado usa adaptadores HTTP y deshabilita la autenticación simulada y los datos de prueba. Inicializa el volumen propio con 01, 02, 04, 06 y 08 a 17. La comprobación de salud del frontend consulta también a la API a través del proxy. Verifica `estado=ok`, `integracion=http` y, con la configuración inicial, `outbox=deshabilitado`.
+En el portal LESGO, inicia sesión con una cuenta activa de empleado y selecciona **Finanzas**. Si la sesión vence, vuelve al portal e inicia sesión. [Portal LESGO](http://localhost:8081) · [Autenticación ERP](../../docs/AUTENTICACION_SERVICIOS_ERP.md)
+
+El entorno integrado usa adaptadores HTTP por defecto e inicializa su propio volumen con 01, 02, 04, 06 y 08 a 18. La comprobación de salud del frontend consulta también a la API a través del proxy. Verifica `estado=ok`, `integracion=http` y, con la configuración inicial, `outbox=deshabilitado`.
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:5179/api/finanzas/salud
+Invoke-RestMethod http://127.0.0.1:8083/api/finanzas/salud
 ```
 
 El proyecto `lesgo-finanzas-integracion` crea su propio volumen la primera vez. PostgreSQL ejecuta los scripts de inicio solo al crear el volumen. Ante migraciones pendientes en un volumen existente, respalda y aplica únicamente las que faltan al contenedor local correspondiente antes de arrancar. No uses ningún archivo de conexión a la base compartida.

@@ -26,13 +26,11 @@ La migración incremental 08 agrega tres tablas de integración: `factura_provee
 ## Docker
 
 El [procedimiento de inicio y detención](database/local/USO_LOCAL.md#integración-local-en-un-mismo-pc)
-levanta la API, el frontend y PostgreSQL propio de Finanzas con Docker Compose.
-El perfil integrado usa `.env.integracion`, admite la sesión de RRHH y expone
-el frontend y la API en el mismo puerto local, `5179` por defecto.
-El perfil de desarrollo carga los datos de demostración en un volumen separado.
-La API también se publica en `http://localhost:3002/api/finanzas`.
-En el Compose central de los líderes, Finanzas usa API **3002** y frontend **8083**;
-Compras publica su API en **3007**. Dentro de Docker la API de Finanzas conserva 3000.
+usa un solo `compose.yaml` para la API, el frontend y PostgreSQL de Finanzas.
+El entorno integrado usa `.env` o el `.env.integracion` existente, con el frontend
+en `http://localhost:8083` y la API en `http://localhost:3002/api/finanzas`.
+El entorno de desarrollo carga los datos de demostración en un volumen separado.
+En la red del Compose central, los módulos llaman a `http://finanzas-api:3000`.
 El dashboard y la gestión de caja consultan los movimientos registrados en PostgreSQL. Reportes y configuración presentan datos de demostración.
 
 ## Pruebas
