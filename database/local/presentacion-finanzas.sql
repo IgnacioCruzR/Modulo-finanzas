@@ -12,3 +12,4 @@
 \ir /sql/finanzas/14_integracion_rrhh.sql
 \ir /sql/finanzas/15_seguimientos_crm.sql
 \ir /sql/finanzas/16_integracion_compras_rest.sql
+\ir /sql/finanzas/17_outbox_reservas.sql

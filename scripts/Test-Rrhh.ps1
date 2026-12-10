@@ -40,7 +40,7 @@ try {
     if($LASTEXITCODE -eq 0){$ready=$true;break}; Start-Sleep -Seconds 1
   }
   if(!$ready){throw 'PostgreSQL QA no inició.'}
-  foreach($file in @('01_schema.sql','02_operaciones.sql','04_cuotas.sql','06_modelo_central.sql','08_integracion_compras.sql','09_integracion_ecommerce.sql','10_notificaciones_cobro.sql','11_evento_inbox.sql','12_reembolsos_postventa.sql','13_idempotencia.sql','14_integracion_rrhh.sql')) {
+  foreach($file in @('01_schema.sql','02_operaciones.sql','04_cuotas.sql','06_modelo_central.sql','08_integracion_compras.sql','09_integracion_ecommerce.sql','10_notificaciones_cobro.sql','11_evento_inbox.sql','12_reembolsos_postventa.sql','13_idempotencia.sql','14_integracion_rrhh.sql','17_outbox_reservas.sql')) {
     Invoke-TaskSql "database/local/sql/$file"
   }
   foreach($file in @('01_create_rrhh_schema.sql','03_usuario.sql','07_liquidacion.sql','08_liquidacion_evento_financiero.sql')) {Invoke-TaskSql (Join-Path $RrhhPath "sql/$file")}

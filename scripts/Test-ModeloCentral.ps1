@@ -67,6 +67,8 @@ try {
   foreach ($file in @('13_idempotencia.sql','13_idempotencia.down.sql','13_idempotencia.sql')) { Invoke-TaskSql migracion13_qa "database/local/sql/$file" }
   Invoke-TaskSql erp_local 'database/local/sql/13_idempotencia.sql'
   Invoke-TaskSql erp_local 'database/local/sql/14_integracion_rrhh.sql'
+  Invoke-TaskSql erp_local 'database/local/sql/17_outbox_reservas.sql'
+  Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local outbox_qa
   Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e INTEGRATION_REEMBOLSO_ADAPTER=http-bridge -e INTEGRATION_REEMBOLSO_URL=http://127.0.0.1:3081/api/postventa/reembolsos -e "JWT_SECRET=$taskJwt" -e ECOMMERCE_AUTORIZADOR_ID=1 -e API_HOST=0.0.0.0 -e OUTBOX_PUBLICADOR_ENABLED=true -e OUTBOX_INTERVALO_MS=500 -e OUTBOX_ESPERA_BASE_MS=100 -e 'OUTBOX_POSTVENTA_URL=http://127.0.0.1:3081/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas' $taskApiImage
   $taskReady=$false
   for ($attempt=0; $attempt -lt 30; $attempt++) {
@@ -76,6 +78,8 @@ try {
   }
   if (!$taskReady) { throw 'La API de pruebas no inició.' }
   Invoke-TaskDocker exec $taskApi mkdir -p /app/tests
+  Invoke-TaskDocker cp back/tests/outbox.integration.cjs "${taskApi}:/app/tests/outbox.integration.cjs"
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e DB_NAME=outbox_qa $taskApi node --test /app/tests/outbox.integration.cjs
   Invoke-TaskDocker cp back/tests/auth-helper.cjs "${taskApi}:/app/tests/auth-helper.cjs"
   Invoke-TaskDocker cp back/tests/auth.integration.cjs "${taskApi}:/app/tests/auth.integration.cjs"
   Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 $taskApi node --test /app/tests/auth.integration.cjs
