@@ -30,6 +30,12 @@ El script de inicio genera claves distintas en `.env.integracion` si el archivo 
 - El GET de resultado por OC admite el JWT de un `ADMIN` o la clave exclusiva de lectura de Compras. [Contrato de consulta](INTEGRACION_COMPRAS_REST.md#consulta-de-resultado-desde-compras)
 - El modo simulado requiere JWT de usuario `ADMIN`, `MOCK_AUTH_ENABLED=true`, `APP_ENV=local` o `test`, y PostgreSQL local con `DB_NAME=erp_local`. Usa `MOCK_AUTH_ENABLED=false` para probar la autenticación de módulos.
 
+## Sesión de usuario con RRHH
+
+El portal LESGO abre Finanzas con `#token`. El frontend guarda el JWT en la sesión del navegador, retira el fragmento inmediatamente y envía `Authorization: Bearer` a `GET /api/auth/me`. Revalida la sesión al volver a la pestaña y al recibir un rechazo de acceso. Si la sesión vence, elimina el token y ofrece volver al portal para iniciar sesión.
+
+Finanzas verifica HS256 con el `JWT_SECRET` compartido con RRHH y una vigencia máxima de ocho horas. Exige `source: "db"` y un `sub` entero positivo igual a `employeeId`. RRHH confirma el acceso y la identidad y provee los roles vigentes para la decisión de permisos. `Administrador` y `JEFE_FINANZAS` reciben `ADMIN`. Guarda el secreto compartido en la configuración privada.
+
 ## Verificación local de SCRUM-88
 
 Validación del 10 de diciembre de 2026 sobre `integracion/cierre-erp` en `0081ba9`. Las pruebas usaron dos PostgreSQL de QA y credenciales efímeras. Para comprobar la sesión del perfil integrado, Finanzas consultó un proveedor HTTP de RRHH de prueba que verificaba la firma y vigencia de los JWT y devolvía la identidad y el rol.

@@ -1,11 +1,49 @@
 require('reflect-metadata');
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+const { ConfigService } = require('@nestjs/config');
+const { JwtService } = require('@nestjs/jwt');
+const { RrhhClient: ClienteSesionRrhh } = require('../dist/auth/rrhh.client');
 const {RrhhClient,validarLiquidacion}=require('../dist/Finanzas/v2/rrhh/rrhh.client');
 const {prepararResultadoRrhh,ResultadoRrhhIncompatible}=require('../dist/Finanzas/v2/rrhh/resultado-rrhh');
 const {OutboxService}=require('../dist/Finanzas/v2/outbox/outbox.service');
 const liquidacion={id:501,employeeId:50,contractId:75,period:'2026-11',netAmount:850000.50,scheduledPaymentDate:'2026-12-10',approvalStatus:'Aprobada'};
 const config=extras=>({get:key=>({RRHH_ENABLED:'true',RRHH_BASE_URL:'http://rrhh.test:3002',RRHH_ACCESS_TOKEN:'qa-token',RRHH_MODULE_API_KEY:'q'.repeat(64),RRHH_AUTORIZADORES_MAP:'{"1":42}',...extras})[key]});
+
+test('SSO RRHH verifica HS256 e identidad y autoriza con el rol vigente', async t => {
+  const jwt = new JwtService();
+  const secret = 'secreto-local-de-pruebas';
+  const cliente = new ClienteSesionRrhh(new ConfigService({ RRHH_API_URL: 'http://rrhh.test', JWT_SECRET: secret }));
+  const identidad = { sub: 42, employeeId: 42, source: 'db', username: 'qa', roles: ['JEFE_FINANZAS'] };
+  const firmar = (payload, options) => jwt.sign(payload, { secret, algorithm: 'HS256', expiresIn: '8h', ...options });
+  const token = firmar(identidad);
+  let account = { id: 42, employeeId: 42, username: 'qa', source: 'db', roles: ['ANALISTA_FINANZAS'] };
+  const llamadas = [];
+  t.mock.method(global, 'fetch', async (url, init) => {
+    llamadas.push(url.pathname);
+    assert.equal(init.headers.Authorization, `Bearer ${token}`);
+    return Response.json(url.pathname.startsWith('/auth/') ? { moduleId: 'finanzas', allowed: true } : { account });
+  });
+
+  const invalidos = [
+    firmar({ ...identidad, sub: '42' }), firmar({ ...identidad, employeeId: 43 }),
+    firmar({ ...identidad, source: 'demo' }), firmar(identidad, { algorithm: 'HS384' }),
+    firmar(identidad, { expiresIn: -1 }), jwt.sign(identidad, { secret, algorithm: 'HS256' }),
+    firmar(identidad, { secret: 'otra-clave' }),
+  ];
+  for (const invalido of invalidos) {
+    await assert.rejects(cliente.verificarSesion(invalido), error => error.getStatus() === 401);
+  }
+  assert.deepEqual(llamadas, []);
+
+  assert.equal((await cliente.verificarSesion(token)).role, 'CAJERO');
+  assert.deepEqual(llamadas, ['/auth/modules/finanzas/access', '/hr/dashboard']);
+  account = { ...account, roles: ['JEFE_FINANZAS'] };
+  assert.equal((await cliente.verificarSesion(token)).role, 'ADMIN');
+  account = { ...account, id: 43, employeeId: 43 };
+  await assert.rejects(cliente.verificarSesion(token), error => error.getStatus() === 401);
+});
+
 test('RRHH: valida el contrato real, decimales y fechas sin aceptar datos pendientes',()=>{
   assert.deepEqual(validarLiquidacion(liquidacion),liquidacion);
   for(const cambio of [{approvalStatus:'Pendiente'},{id:'501'},{employeeId:0},{netAmount:1.001},{netAmount:NaN},{period:'2026-13'},{scheduledPaymentDate:'2026-02-30'}]){
