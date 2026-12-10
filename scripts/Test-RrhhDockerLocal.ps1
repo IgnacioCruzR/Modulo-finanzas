@@ -24,8 +24,8 @@ function Invoke-TaskSql([string]$container,[string]$file){
   if($LASTEXITCODE -ne 0){throw "SQL QA falló: $file"}
 }
 try{
-  $occupied=Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue|Where-Object {$_.LocalPort -in @(3007,3002,8080,15435)}
-  if($occupied){throw 'Hay puertos ocupados (3007, 3002, 8080 o 15435). No se detuvo ningún servicio existente.'}
+  $occupied=Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue|Where-Object {$_.LocalPort -in @(3180,3002,8080,15435)}
+  if($occupied){throw 'Hay puertos ocupados (3180, 3002, 8080 o 15435). No se detuvo ningún servicio existente.'}
   & powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-Rrhh.ps1 -RrhhPath $RrhhPath -SoloConstruir
   if($LASTEXITCODE -ne 0){throw 'Falló la construcción de las imágenes de prueba.'}
   New-Item -ItemType Directory -Path $taskDir -Force|Out-Null
@@ -64,7 +64,7 @@ services:
       OUTBOX_PUBLICADOR_ENABLED: "true"
       OUTBOX_INTERVALO_MS: 500
     extra_hosts: ["host.docker.internal:host-gateway"]
-    ports: ["127.0.0.1:3007:3000"]
+    ports: ["127.0.0.1:3180:3000"]
   frontend:
     image: finanzas-visual-front
     ports: ["127.0.0.1:8080:80"]
@@ -144,7 +144,7 @@ services:
   Invoke-TaskCompose rrhh @('ps')
   @{
     resultado='APROBADO';topologia='dos proyectos Compose y dos redes sin red compartida';
-    finanzasUrl='http://localhost:3007';frontendUrl='http://localhost:8080';rrhhUrl='http://localhost:3002';
+    finanzasUrl='http://localhost:3180';frontendUrl='http://localhost:8080';rrhhUrl='http://localhost:3002';
     conexionDesdeFinanzas='http://host.docker.internal:3002';redFinanzas=$finNetworks;redRrhh=$hrNetworks;
     composeFinanzas=$taskFinFile;composeRrhh=$taskHrFile;proyectoFinanzas=$taskFinProject;proyectoRrhh=$taskHrProject;
     datos='ficticios';neon='no utilizado'

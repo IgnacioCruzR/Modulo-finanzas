@@ -21,13 +21,14 @@ SCRUM-71 define el contrato JSON de los eventos que Finanzas recibe y publica. L
 | Entrada | `compras` | `factura.validada` | 1 | Sobre propuesto. `datos` es `FacturaValidadaEntrada`, cuerpo plano del POST actual de facturas validadas. |
 | Entrada | `compras` | `pago.solicitado` | 1 | Sobre propuesto. `datos` es `SolicitudPagoEntrada`, cuerpo plano del POST actual de solicitudes de pago. |
 | Entrada | `postventa` | `reembolso.solicitado` | 1 | Operativo en local. `ReembolsoSolicitadoDatos` solicita una operación pendiente con cargo a un cobro original ejecutado. |
+| Entrada | `crm` | `seguimiento.creado` | 1 | Notificación administrativa recibida por una ruta dedicada con adaptación del contrato externo. [Contrato de CRM](CONTRATO_INTEGRACION_CRM.md) |
 | Salida | `finanzas` | `pago.solicitado` | 1 | Outbox implementado al registrar la operación. `datos.estado` es `pendiente`. |
 | Salida | `finanzas` | `pago.rechazado` | 1 | Outbox implementado al rechazar la operación. `datos.estado` es `rechazada`. |
 | Salida | `finanzas` | `pago.ejecutado` | 1 | Outbox implementado al ejecutar la operación. `datos.estado` es `ejecutada`. |
 
-En las tres salidas, `destinatario` depende del origen de la operación: cuenta por pagar → `compras`, cuenta por cobrar → `ventas`, reembolso → `postventa`. El contrato base es `NotificacionPago`. Los cobros de E-Commerce usan `NotificacionCobro` con `datos.cobro`. Desde la migración 10, los cobros creados directamente en Finanzas llevan `cobro: null`. Pueden existir eventos anteriores a esa migración sin el bloque. `NotificacionReembolso` precisa el destino y `referencias.id_reembolso` sobre el mismo contrato de salida. [Outbox](CONTRATO_INTEGRACION_COMPRAS.md#4-formato-de-notificación) · [Notificaciones de cobro](CONTRATO_INTEGRACION_ECOMMERCE.md#5-notificaciones-de-cobro)
+En el Outbox, `destinatario` depende del origen de la operación. Cuenta por pagar corresponde a `compras`, cuenta por cobrar a `ventas`, reembolso a `postventa` y remuneración a `rrhh`. El sobre se basa en `NotificacionPago`. Los cobros de E-Commerce agregan `datos.cobro` desde la migración 10. En los cobros creados directamente en Finanzas ese campo vale `null`. Los eventos previos a la migración pueden omitirlo. Los cuerpos que se entregan a Postventa y RRHH se adaptan al contrato de cada receptor. [Canales y contratos de salida](CONTRATOS_SALIDA_ERP.md)
 
-El receptor común de Finanzas procesa en entorno local los sobres de E-Commerce, Compras y Postventa. Los POST históricos de Compras y de operaciones financieras siguen recibiendo cuerpos planos. [Manejadores e idempotencia](../back/Finanzas/v2/README.md#receptor-común-de-eventos-erp)
+El receptor común de Finanzas procesa los sobres de E-Commerce, Compras y Postventa con la API Key de cada módulo. Los POST históricos de Compras y de operaciones financieras siguen recibiendo cuerpos planos. [Autenticación de servicios](AUTENTICACION_SERVICIOS_ERP.md) · [Manejadores e idempotencia](../back/Finanzas/v2/README.md#receptor-común-de-eventos-erp)
 
 ## Versionado, idempotencia y trazabilidad
 
@@ -200,6 +201,6 @@ Salida implementada para `postventa`, con el identificador de reembolso en `dato
 | E-Commerce y Ventas | Definir quién emite `id_venta`, su relación con `id_pedido`, cuándo la venta admite cobro y el endpoint externo de validación. |
 | Compras | Confirmar la adopción de los sobres propuestos y el contrato externo de validación de OC. |
 | Postventa | Confirmar cómo verificar una solicitud por caso. La respuesta acordada permite garantizar una operación por `id_reembolso`. Acordar la activación y el consumo de notificaciones con identidad de servicio. |
-| RRHH y módulos emisores | Acordar identidad y permisos entre servicios. El receptor actual exige JWT de usuario administrador y entorno local. `ECOMMERCE_AUTORIZADOR_ID` identifica al autorizador financiero de tarjeta. La firma de salida del Outbox es independiente del guard de entrada. |
+| RRHH y módulos emisores | Configurar una API Key por emisor. `ECOMMERCE_AUTORIZADOR_ID` identifica al autorizador financiero de tarjeta. La firma de salida del Outbox es independiente del guard de entrada. |
 
-[Contratos externos observados](MODELO_CENTRAL.md#contratos-observados-y-pendientes) · [Guard local](../back/Finanzas/v2/eventos/eventos-local.guard.ts)
+[Contratos externos observados](MODELO_CENTRAL.md#contratos-observados-y-pendientes) · [Configuración de claves](AUTENTICACION_SERVICIOS_ERP.md)

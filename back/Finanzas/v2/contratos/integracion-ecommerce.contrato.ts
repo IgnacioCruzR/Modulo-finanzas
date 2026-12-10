@@ -26,7 +26,7 @@ export const METODOS_PAGO_ECOMMERCE = ['tarjeta', 'transferencia'] as const;
  */
 export const ESTADOS_PAGO_ECOMMERCE = ['pagada'] as const;
 export const ESTADOS_AUTORIZACION = ['pendiente', 'autorizada', 'rechazada'] as const;
-/** Eventos que Finanzas publica hacia E-Commerce (Outbox existente, destinatario "ventas"). */
+/** Eventos disponibles en el Outbox para "ventas". El mecanismo externo está pendiente de confirmación. */
 export const TIPOS_NOTIFICACION_COBRO = ['pago.solicitado', 'pago.ejecutado', 'pago.rechazado'] as const;
 /** Códigos estables de error (§4 del contrato). El consumidor decide con el código, no con el texto. */
 export const CODIGOS_ERROR_COBRO = [
@@ -191,7 +191,8 @@ export interface NotificacionCobro {
   fuente: 'finanzas';
   destinatario: 'ventas';
   agregado: { tipo: 'operacion_financiera'; id: string };
-  datos: ResultadoCobro;
+  /** Los eventos persistidos antes de la migración 10 pueden omitir el bloque `cobro`. */
+  datos: Omit<ResultadoCobro, 'cobro'> & { cobro?: ResultadoCobro['cobro'] };
 }
 
 /** Cabeceras HTTP del envío push hacia E-Commerce. */

@@ -52,3 +52,44 @@ inventar una equivalencia. Identidad central, acceso por módulo, autenticación
 entre servicios y remuneraciones requieren el acuerdo con RRHH. La integración
 de esta rama no declara resueltos esos contratos ni certifica autenticación
 productiva compartida entre los ocho módulos.
+
+## Integración de main en avancesCU — 10 de diciembre de 2026
+
+Se incorpora `origin/main` (`2c04646`) sobre `avancesCU` (`7765ba5`). El respaldo
+previo es `respaldo/avancesCU-antes-main-20261210-7765ba5`. La fusión conserva
+Compras REST con selección explícita de OC, diseño LesGo y consulta del perfil,
+junto con CRM, autenticación de servicios e indicadores del dashboard de main.
+
+Los conflictos del módulo Nest y el comando de pruebas se resolvieron incluyendo
+ambos grupos de controladores, servicios y pruebas. La cabecera mantiene la marca
+y el perfil e incorpora las notificaciones reales de CRM. El inicializador conserva
+la separación de seeders del perfil de desarrollo y aplica ambas integraciones.
+
+Se mantiene `15_seguimientos_crm.sql` de main. La migración de Compras REST pasa
+a `16_integracion_compras_rest.sql`, actualizando código, scripts y documentación.
+Este cambio renombra el archivo; conserva las tablas, funciones y reglas de Compras.
+No se ejecutó una migración ni se modificaron datos de Neon durante la fusión.
+
+El Compose central proporcionado por los líderes asigna a Finanzas API **3002** y
+frontend **8083**, a RRHH API **3001**, y a Compras API **3007**. Los ejemplos y el
+puerto publicado de Finanzas siguen esa distribución. El perfil independiente
+conserva frontend 5179; las pruebas pueden utilizar puertos de QA distintos para
+no detener servicios ya iniciados.
+
+Validación de la combinación:
+
+| Verificación | Resultado |
+|---|---|
+| Compilación backend/frontend y 55 pruebas de contratos de ambas ramas | Aprobada |
+| Modelo central, JWT, eventos, Postventa, CRM, concurrencia y reinicios | Aprobada |
+| Compras REST: pagos completos, rechazo, idempotencia y atomicidad | Aprobada |
+| Compras real: dos backends en redes y bases separadas, 3 OC entre 120 | Aprobada |
+| Visual: seis indicadores, selector de período, perfil y notificaciones CRM | Aprobada |
+| Visual de remuneraciones con backend real de RRHH y datos ficticios | Aprobada |
+| Sintaxis Compose integrado y desarrollo con archivo de ejemplo | Aprobada |
+
+Los logs están en `artifacts/merge-20261210/`; la evidencia visual combinada de
+Compras en `artifacts/compras-rest-8f8a96c7/`, la de Compras real en
+`artifacts/compras-reales-50f2460b/` y la de RRHH en `artifacts/rrhh-visual-f61ab6ec/`.
+Son artefactos locales ignorados por Git. Los contenedores de esta verificación
+usan datos ficticios y se eliminan al terminar; no cambian otros repositorios.

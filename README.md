@@ -19,22 +19,20 @@ La migración incremental 08 agrega tres tablas de integración: `factura_provee
 - Las liquidaciones usan `14_integracion_rrhh.sql` y se verifican con `scripts/Test-Rrhh.ps1`. La devolución de resultados usa `RRHH_RESULTADOS_ENABLED` y `OUTBOX_PUBLICADOR_ENABLED`.
 - [Contrato de integración con Compras](docs/CONTRATO_INTEGRACION_COMPRAS.md): facturas
   validadas, solicitudes y resultados de pago, notificaciones (Outbox) y migración 08.
-- [MVP Compras REST](docs/INTEGRACION_COMPRAS_REST.md): OC seleccionadas, pago completo sin factura, migración 15 y pruebas aisladas con ambos backends reales. Deshabilitado para datos reales hasta acordar el alcance histórico y los montos definitivos.
+- [MVP Compras REST](docs/INTEGRACION_COMPRAS_REST.md): OC seleccionadas, pago completo sin factura, migración 16 y pruebas aisladas con ambos backends reales. Deshabilitado para datos reales hasta acordar el alcance histórico y los montos definitivos.
 - [Arranque local](database/local/USO_LOCAL.md)
+- [Matriz, evidencia y procedimiento de pruebas conjuntas de SCRUM-89 y SCRUM-90](docs/CIERRE_INTEGRACION_ERP.md)
 
 ## Docker
 
-Desde la raíz, ejecuta el script para levantar la API, el frontend y PostgreSQL local de Finanzas. RRHH se inicia desde su propio repositorio. [Configuración local](database/local/USO_LOCAL.md#presentación-con-rrhh)
-
-```powershell
-.\scripts\Iniciar-Presentacion.ps1
-```
-
-Frontend en `http://localhost:5179` y API en `http://localhost:5179/api/finanzas`.
-La API también se publica directamente en `http://localhost:3007/api/finanzas`
-(puerto de Finanzas, grupo 7). Dentro de Docker el proceso conserva el puerto 3000.
-
-La API usa JWT y roles de usuario. El receptor común de eventos y los fixtures se habilitan en el entorno local autorizado.
+El [procedimiento de inicio y detención](database/local/USO_LOCAL.md#integración-local-en-un-mismo-pc)
+levanta la API, el frontend y PostgreSQL propio de Finanzas con Docker Compose.
+El perfil integrado usa `.env.integracion`, admite la sesión de RRHH y expone
+el frontend y la API en el mismo puerto local, `5179` por defecto.
+El perfil de desarrollo carga los datos de demostración en un volumen separado.
+La API también se publica en `http://localhost:3002/api/finanzas`.
+En el Compose central de los líderes, Finanzas usa API **3002** y frontend **8083**;
+Compras publica su API en **3007**. Dentro de Docker la API de Finanzas conserva 3000.
 El dashboard y la gestión de caja consultan los movimientos registrados en PostgreSQL. Reportes y configuración presentan datos de demostración.
 
 ## Pruebas

@@ -1,4 +1,8 @@
-param([string]$ComprasPath='D:\ProyectosTrabajo\Universidad\compras_SI2',[switch]$Mantener)
+param([string]$ComprasPath='D:\ProyectosTrabajo\Universidad\compras_SI2',
+  [ValidateRange(1024,65535)][int]$PuertoApiFinanzas=3002,
+  [ValidateRange(1024,65535)][int]$PuertoApiCompras=3181,
+  [ValidateRange(1024,65535)][int]$PuertoFrontend=8180,
+  [switch]$Mantener)
 $ErrorActionPreference='Stop'
 $taskOutputEncoding=$OutputEncoding
 $OutputEncoding=[System.Text.UTF8Encoding]::new($false)
@@ -35,8 +39,9 @@ function Wait-TaskHttp([string]$container,[string]$url){
   throw 'Un backend QA no respondio.'
 }
 try{
-  $ocupados=Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue|Where-Object {$_.LocalPort -in @(3007,3181,8180)}
-  if($ocupados){throw 'Puertos 3007, 3181 o 8180 ocupados. No se detuvo ningun servicio.'}
+  if(@(@($PuertoApiFinanzas,$PuertoApiCompras,$PuertoFrontend)|Select-Object -Unique).Count -ne 3){throw 'Los tres puertos deben ser distintos.'}
+  $ocupados=Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue|Where-Object {$_.LocalPort -in @($PuertoApiFinanzas,$PuertoApiCompras,$PuertoFrontend)}
+  if($ocupados){throw 'Hay puertos de prueba ocupados. Usa los parametros PuertoApiFinanzas, PuertoApiCompras y PuertoFrontend; no se detuvo ningun servicio.'}
   New-Item -ItemType Directory -Path $taskCopy -Force|Out-Null
   Start-Transcript -LiteralPath (Join-Path $taskArtifacts 'pruebas.log')|Out-Null
   ''|Set-Content -LiteralPath $taskEnv -Encoding ascii
@@ -78,7 +83,7 @@ services:
       AUTH_MODE: dev
       RECEPCIONES_SYNC_MINUTOS: 0
       API_KEY_FINANZAS: qa-compras-real-local-solo-pruebas
-    ports: ["127.0.0.1:3181:3000"]
+    ports: ["127.0.0.1:__PUERTO_COMPRAS__:3000"]
 '@|Set-Content -LiteralPath $taskComprasFile -Encoding utf8
   @'
 services:
@@ -105,16 +110,21 @@ services:
       INTEGRATION_MODE: local-fixtures
       COMPRAS_REST_ENABLED: 'true'
       COMPRAS_REST_OC_PERMITIDAS: '201,202,203'
-      COMPRAS_REST_BASE_URL: http://host.docker.internal:3181
+      COMPRAS_REST_BASE_URL: http://host.docker.internal:__PUERTO_COMPRAS__
+      COMPRAS_REAL_PUERTO_FUENTE_QA: __PUERTO_COMPRAS__
       COMPRAS_REST_API_KEY: qa-compras-real-local-solo-pruebas
       COMPRAS_REST_SYNC_ENABLED: 'false'
       OUTBOX_PUBLICADOR_ENABLED: 'false'
     extra_hosts: ["host.docker.internal:host-gateway"]
-    ports: ["127.0.0.1:3007:3000"]
+    ports: ["127.0.0.1:__PUERTO_FINANZAS__:3000"]
   frontend:
     image: finanzas-compras-rest-front
-    ports: ["127.0.0.1:8180:80"]
+    ports: ["127.0.0.1:__PUERTO_FRONTEND__:80"]
 '@|Set-Content -LiteralPath $taskFinanceFile -Encoding utf8
+  foreach($file in @($taskFinanceFile,$taskComprasFile)){
+    $contenido=[IO.File]::ReadAllText($file).Replace('__PUERTO_FINANZAS__',[string]$PuertoApiFinanzas).Replace('__PUERTO_COMPRAS__',[string]$PuertoApiCompras).Replace('__PUERTO_FRONTEND__',[string]$PuertoFrontend)
+    [IO.File]::WriteAllText($file,$contenido)
+  }
   Invoke-TaskCompose compras @('up','-d','db')
   Invoke-TaskCompose finanzas @('up','-d','db')
   $taskComprasDb=Invoke-TaskCompose compras @('ps','-q','db')
@@ -132,7 +142,7 @@ services:
     Invoke-TaskSql $taskComprasDb (Join-Path $ComprasPath "database/schema/$file")
   }
   Invoke-TaskSql $taskComprasDb 'back/tests/compras-real.fixture.sql'
-  foreach($file in @('01_schema.sql','02_operaciones.sql','04_cuotas.sql','06_modelo_central.sql','08_integracion_compras.sql','09_integracion_ecommerce.sql','10_notificaciones_cobro.sql','11_evento_inbox.sql','12_reembolsos_postventa.sql','13_idempotencia.sql','14_integracion_rrhh.sql','15_integracion_compras_rest.sql')){
+  foreach($file in @('01_schema.sql','02_operaciones.sql','04_cuotas.sql','06_modelo_central.sql','08_integracion_compras.sql','09_integracion_ecommerce.sql','10_notificaciones_cobro.sql','11_evento_inbox.sql','12_reembolsos_postventa.sql','13_idempotencia.sql','14_integracion_rrhh.sql','15_seguimientos_crm.sql','16_integracion_compras_rest.sql')){
     Invoke-TaskSql $taskFinanceDb "database/local/sql/$file"
   }
   $taskSnapshot="SELECT md5(concat((SELECT jsonb_agg(o ORDER BY id_oc) FROM compras.compras_oc o)::text,(SELECT jsonb_agg(p ORDER BY id_proveedor) FROM compras.compras_proveedor p)::text,(SELECT jsonb_agg(d ORDER BY id_detalle) FROM compras.compras_detalle d)::text,(SELECT jsonb_agg(s ORDER BY id_solicitud) FROM compras.compras_sc s)::text,(SELECT jsonb_agg(d ORDER BY id_sc_detalle) FROM compras.compras_sc_detalle d)::text,(SELECT jsonb_agg(h ORDER BY id_historial) FROM compras.compras_historial_estado h)::text))"
@@ -163,10 +173,10 @@ services:
   Wait-TaskHttp $taskComprasApi 'http://127.0.0.1:3000/api/integracion/finanzas/ordenes'
   $taskDespues=& docker exec $taskComprasDb psql -U erp_user -d erp_local -Atc $taskSnapshot
   if($LASTEXITCODE -ne 0 -or $taskAntes -ne $taskDespues){throw 'Se alteraron los datos del fixture de Compras.'}
-  @{resultado='APROBADO';comprasCommit=$taskCommit;compras='backend real copiado sin modificaciones';datos='ficticios';ocCompletadasOrigen=120;ocSeleccionadas=@(201,202,203);ocPagada=201;ocRechazada=202;ocPendiente=203;movimientos=1;historialCompras='sin cambios';accesoCompras='solo lectura';neon='no utilizado';redFinanzas=$taskFinNetworks;redCompras=$taskComprasNetworks;conexion='host.docker.internal:3181';frontendUrl='http://localhost:8180';apiFinanzas='http://localhost:3007';apiCompras='http://localhost:3181';reinicio='verificado';caidaCompras='bloquea pago';composeFinanzas=$taskFinanceFile;composeCompras=$taskComprasFile;proyectoFinanzas=$taskFinanceProject;proyectoCompras=$taskComprasProject}|ConvertTo-Json -Depth 4|Set-Content -Encoding utf8 -LiteralPath (Join-Path $taskArtifacts 'resultado.json')
+  @{resultado='APROBADO';comprasCommit=$taskCommit;compras='backend real copiado sin modificaciones';datos='ficticios';ocCompletadasOrigen=120;ocSeleccionadas=@(201,202,203);ocPagada=201;ocRechazada=202;ocPendiente=203;movimientos=1;historialCompras='sin cambios';accesoCompras='solo lectura';neon='no utilizado';redFinanzas=$taskFinNetworks;redCompras=$taskComprasNetworks;conexion="host.docker.internal:$PuertoApiCompras";frontendUrl="http://localhost:$PuertoFrontend";apiFinanzas="http://localhost:$PuertoApiFinanzas";apiCompras="http://localhost:$PuertoApiCompras";reinicio='verificado';caidaCompras='bloquea pago';composeFinanzas=$taskFinanceFile;composeCompras=$taskComprasFile;proyectoFinanzas=$taskFinanceProject;proyectoCompras=$taskComprasProject}|ConvertTo-Json -Depth 4|Set-Content -Encoding utf8 -LiteralPath (Join-Path $taskArtifacts 'resultado.json')
   $taskKeep=[bool]$Mantener
   Write-Output "Prueba real aprobada. Evidencia: $taskArtifacts"
-  if($taskKeep){Write-Output 'Demo conservada: http://localhost:8180 (admin / Admin123!). Solo datos ficticios; no usa Neon.'}
+  if($taskKeep){Write-Output "Demo conservada: http://localhost:$PuertoFrontend (admin / Admin123!). Solo datos ficticios; no usa Neon."}
 }finally{
   $ErrorActionPreference='Continue'
   if(!$taskKeep -and (Test-Path $taskEnv)){

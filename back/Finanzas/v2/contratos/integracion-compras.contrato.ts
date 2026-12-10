@@ -129,7 +129,7 @@ export interface ResultadoPago {
   metodo_pago: MetodoPago | null;
   descripcion: string | null;
   fecha_solicitud: string;
-  /** Solo cuando estado = ejecutada. */
+  /** Instante de ejecución local, solo cuando estado = ejecutada. */
   fecha_ejecucion: string | null;
   /** null si la operación se creó directamente en Finanzas y no por integración. */
   solicitud: {
@@ -147,7 +147,7 @@ export interface ResultadoPago {
     id_cxc?: string; id_venta?: string; id_reembolso?: string;
     id_remuneracion?: string; id_liquidacion?: string; id_empleado?: string; id_contrato?: string;
   };
-  /** Estado de la cuenta por pagar/cobrar al confirmar la transacción. null para reembolsos. */
+  /** Estado de la cuenta por pagar/cobrar al confirmar. null para reembolsos y remuneraciones. */
   obligacion: { estado: EstadoObligacion; saldo_pendiente: string } | null;
   /** null mientras está pendiente. En un rechazo, `observacion` es el motivo. */
   autorizacion: {
@@ -158,7 +158,7 @@ export interface ResultadoPago {
   } | null;
   /** Solo cuando estado = ejecutada. */
   movimiento: { id_mov_fin: string; tipo_flujo: 'ingreso' | 'egreso'; fecha_movimiento: string } | null;
-  /** Solo para remuneraciones importadas desde RRHH (migración 12). */
+  /** Solo para remuneraciones importadas desde RRHH (migración 14). */
   remuneracion?: {
     period: string; scheduledPaymentDate: string; financialOperationId: string;
     financialAuthorizationStatus: 'pendiente' | 'rechazada' | 'autorizada';

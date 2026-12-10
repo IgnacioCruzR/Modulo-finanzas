@@ -19,7 +19,7 @@ No es necesario juntar las redes de los dos proyectos.
 ## Cómo repetir la prueba real de Docker
 
 Requisitos: Docker Desktop iniciado y repositorio RRHH disponible junto a Finanzas.
-Los puertos 3007, 3002, 8080 y 15435 deben estar libres. El script no detiene otros
+Los puertos 3180, 3002, 8080 y 15435 deben estar libres. El script no detiene otros
 servicios si encuentra un puerto ocupado.
 
 Desde la raíz de Finanzas:
@@ -38,7 +38,7 @@ Con `-Mantener`, conserva los contenedores después de pasar las pruebas:
 | Servicio | Dirección |
 |---|---|
 | Interfaz Finanzas | http://localhost:8080 |
-| API Finanzas | http://localhost:3007/api/finanzas |
+| API Finanzas | http://localhost:3180/api/finanzas |
 | API RRHH | http://localhost:3002 |
 
 Acceso de demostración a Finanzas: `admin / Admin123!`.
@@ -117,7 +117,7 @@ resultado a `POST /hr/liquidaciones/:id/resultado-financiero`, usando JWT de RRH
 El cuerpo contiene `eventId`, `payrollId`, `financialOperationId` y `status`.
 Al ejecutar agrega `paidAmount`, `executionDate` y `financialMovementId`; al
 rechazar agrega `rejectionReason`. La fecha se convierte al calendario chileno.
-Se conserva el orden por operación y el mismo UUID en los reintentos.
+El consumidor deduplica por `eventId`. El encabezado `Idempotency-Key` contiene el mismo UUID y lo conserva al reenviar. El publicador mantiene el orden por operación. [Tipo del cuerpo enviado](../back/Finanzas/v2/contratos/integracion-rrhh.contrato.ts) · [Contratos de salida ERP](CONTRATOS_SALIDA_ERP.md)
 
 En este contrato, `paidAmount` representa el egreso **registrado localmente**;
 no acredita una transferencia bancaria. El motivo de rechazo admite 255 caracteres

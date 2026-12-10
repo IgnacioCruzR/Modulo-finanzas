@@ -1,6 +1,6 @@
 /**
- * Propuesta unilateral de Finanzas, versión 1. PENDIENTE de acuerdo con RRHH.
- * Solo tipos y catálogos; no registra rutas, tablas, roles ni habilita remuneraciones.
+ * Los tipos `Remuneracion` de este bloque corresponden a la propuesta histórica de Finanzas.
+ * El receptor HTTP actual usa `ResultadoParaRrhh`, declarado al final.
  * Especificación: docs/PROPUESTA_INTEGRACION_RRHH.md.
  * IDs de entrada: enteros positivos <= Number.MAX_SAFE_INTEGER.
  * IDs de salida: cadenas, como BIGINT/NUMERIC del modelo financiero.
@@ -94,3 +94,22 @@ export interface EventoResultadoRemuneracion {
   correlacion: string;
   datos: ResultadoRemuneracion;
 }
+
+/** Cuerpo vigente de `POST /hr/liquidaciones/{payrollId}/resultado-financiero`. */
+export type ResultadoParaRrhh = {
+  /** UUID del Outbox, también enviado en `Idempotency-Key`. */
+  eventId: string;
+  payrollId: number;
+  financialOperationId: string;
+} & (
+  | { status: 'pendiente' }
+  | { status: 'rechazada'; rejectionReason: string }
+  | {
+    status: 'autorizada';
+    /** Egreso registrado localmente, en CLP. */
+    paidAmount: number;
+    /** Fecha de ejecución local en America/Santiago, YYYY-MM-DD. */
+    executionDate: string;
+    financialMovementId: string;
+  }
+);

@@ -4,6 +4,7 @@ dist/
 .env
 .env.*
 !.env.example
+!.env.integracion.example
 *.tsbuildinfo
 database/backups/
 artifacts/

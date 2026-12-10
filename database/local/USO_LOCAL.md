@@ -1,57 +1,51 @@
 # Uso local
 
-## Presentación con RRHH
+## Integración local en un mismo PC
 
-Con Docker Desktop y el entorno habitual de RRHH en ejecución, Finanzas encuentra la API en `3002` y el portal en `8081`. La sesión del portal permite consultar los permisos vigentes de la cuenta. El script genera la contraseña del PostgreSQL local de Finanzas en `.env.presentacion` si falta.
-
-Desde Finanzas, ejecutar:
+Inicia Docker Desktop y los módulos que vayas a conectar, cada uno en su puerto. Para iniciar sesión en Finanzas, RRHH debe estar disponible. Desde la raíz de Finanzas, usa el mismo script para iniciar y detener el entorno.
 
 ```powershell
 .\scripts\Iniciar-Presentacion.ps1
+# Detener y conservar el volumen de PostgreSQL
+.\scripts\Iniciar-Presentacion.ps1 -Detener
 ```
 
-Abrir el [portal LESGO](http://localhost:8081), iniciar sesión con el correo y la contraseña de una cuenta de empleado de RRHH con acceso a Finanzas y seleccionar **Finanzas**. El portal abre [Finanzas](http://localhost:5179) con la misma sesión. El Compose de Finanzas incluye su API, su frontend y su base PostgreSQL local.
+En el primer inicio, el script crea `.env.integracion` con la contraseña de PostgreSQL, el secreto JWT y claves independientes para los cuatro emisores. Edita ese archivo privado si necesitas otros puertos, URLs o claves ya acordadas. Ejecuta de nuevo el comando de inicio para recrear los servicios que cambiaron. Usa `-SinCompilar` cuando las imágenes ya existan y quieras reutilizarlas, salvo si cambió `RRHH_PORTAL_URL`, que se incorpora al compilar el frontend.
 
-El usuario `admin` de demostración puede abrir el selector de módulos. Si lo usaste, cierra la sesión en LESGO antes de entrar a Finanzas con tu cuenta de empleado. Para consultar el correo de una cuenta habilitada, desde RRHH abre **Usuarios y roles**, filtra por **Finanzas** y marca **Mostrar solo usuarios con acceso a Finanzas**.
-
-| Rol de la cuenta de RRHH | Resultado esperado |
+| Configuración en `.env.integracion` | Valor o uso |
 | --- | --- |
-| `JEFE_FINANZAS` | Puede consultar y decidir movimientos de caja. |
-| `ANALISTA_FINANZAS` | Puede consultar y solicitar movimientos. |
-| `ANALISTA_VENTAS` sin roles de Finanzas | Finanzas responde `403` si se usa esa sesión. |
+| `FINANZAS_PORT` | `5179`. El frontend y la API usan el mismo origen mediante el proxy. Si cambias el puerto, actualiza también la URL de Finanzas en el portal de RRHH y en los módulos que llaman a la API. |
+| `FINANZAS_DB_NAME`, `FINANZAS_DB_USER`, `FINANZAS_DB_PASSWORD` | Base y usuario del PostgreSQL del Compose. Solo se inicializan al crear el volumen. PostgreSQL y el puerto interno de NestJS quedan dentro de Compose. |
+| `RRHH_PORTAL_URL` | `http://localhost:8081`. URL que abre el navegador. |
+| `RRHH_API_URL`, `RRHH_BASE_URL` | `http://host.docker.internal:3002`. URL del puerto publicado por RRHH, vista desde Docker Desktop. La primera se usa para verificar la sesión y la segunda para liquidaciones. |
+| `ERP_API_KEY_COMPRAS`, `ERP_API_KEY_ECOMMERCE`, `ERP_API_KEY_POSTVENTA`, `ERP_API_KEY_CRM` | Comparte con cada equipo solo su clave de recepción `X-Api-Key`. `RRHH_MODULE_API_KEY` es la credencial registrada en RRHH para las consultas de Finanzas. |
+| `INTEGRATION_*_ADAPTER`, `INTEGRATION_*_URL` | Usa `http-bridge` y la URL accesible desde Docker cuando el módulo confirme el contrato. Deja el adaptador en `pendiente` hasta entonces. |
 
-Los cobros automáticos con tarjeta verifican su autorizador de sistema mediante `RRHH_MODULE_API_KEY` cuando RRHH ya tiene una clave para Finanzas.
+Desde otros contenedores en Docker Desktop, usa `http://host.docker.internal:5179` como base de Finanzas. Desde el host, usa `http://127.0.0.1:5179`. En el [portal LESGO](http://localhost:8081), inicia sesión con el correo y contraseña de un empleado activo con acceso a Finanzas y selecciona **Finanzas**. El rol `JEFE_FINANZAS` permite decidir operaciones y `ANALISTA_FINANZAS` permite consultarlas y solicitarlas. [Autenticación entre servicios](../../docs/AUTENTICACION_SERVICIOS_ERP.md)
 
-Para la presentación, conservar el archivo `.env.presentacion` y las imágenes y ejecutar el siguiente comando. Docker reutiliza las imágenes locales sin descargar ni compilar.
-
-```powershell
-.\scripts\Iniciar-Presentacion.ps1 -SinCompilar
-```
-
-Si RRHH se publica en otra dirección, ajustar `RRHH_API_URL` y `RRHH_PORTAL_URL` en `.env.presentacion`. Usar una URL accesible desde el contenedor para la API y una URL accesible desde el navegador para el portal. Si cambia `PRESENTACION_FINANZAS_PORT`, ajustar también el destino de Finanzas en el portal de RRHH. Volver a compilar el frontend cuando cambie la URL que incorpora.
-
-Para probar reembolsos entre los módulos, levanta Postventa en el mismo equipo y publica su endpoint de notificación en el puerto `5180`. El Compose apunta a ese puerto desde Docker. Si Postventa usa otro puerto, define `POSTVENTA_LOCAL_PORT` en `.env.presentacion`. [Contrato de Postventa](../../docs/CONTRATO_INTEGRACION_POSTVENTA.md#notificación-de-la-resolución)
-
-Para detener el entorno y conservar sus datos:
+El perfil integrado usa adaptadores HTTP y deshabilita la autenticación simulada y los datos de prueba. Inicializa el volumen propio con 01, 02, 04, 06 y 08 a 15. La comprobación de salud del frontend consulta también a la API a través del proxy. Verifica `estado=ok`, `integracion=http` y, con la configuración inicial, `outbox=deshabilitado`.
 
 ```powershell
-docker compose --env-file .env.presentacion stop
+Invoke-RestMethod http://127.0.0.1:5179/api/finanzas/salud
 ```
-## Base compartida del profesor (Neon)
-Completa `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` y `JWT_SECRET` en el
-`.env` privado.
-Mantén `DB_SSL=true`, `APP_ENV=production`, `MOCK_AUTH_ENABLED=false` e
-`INTEGRATION_MODE=http` para Neon. Inicia la API directamente para cargar ese `.env`.
+
+El proyecto `lesgo-finanzas-integracion` crea su propio volumen la primera vez. PostgreSQL ejecuta los scripts de inicio solo al crear el volumen. Ante migraciones pendientes en un volumen existente, respalda y aplica únicamente las que faltan al contenedor local correspondiente antes de arrancar. No uses ningún archivo de conexión a la base compartida.
+
+### Compras y publicación de resultados
+
+Cuando Compras confirme su ruta de validación, configura `INTEGRATION_ORDEN_COMPRA_ADAPTER=http-bridge` y `INTEGRATION_ORDEN_COMPRA_URL`. Compras consultará el resultado por REST. El publicador queda apagado por defecto. Antes de habilitarlo, acuerda los destinos y las credenciales. Para Postventa configura `OUTBOX_POSTVENTA_URL` con `{id_reembolso}` en la ruta y `OUTBOX_SECRETO` para la firma. Para RRHH, usa su receptor nativo con `RRHH_RESULTADOS_ENABLED` y sus credenciales. E-Commerce sigue pendiente de confirmar la recepción. [Contratos de salida](../../docs/CONTRATOS_SALIDA_ERP.md)
+
+### Desarrollo y pruebas aisladas
+
+El perfil de desarrollo usa `.env.presentacion`, su propio volumen y el puerto `5178` por defecto. En una base nueva carga `07_seeders.sql` y admite autenticación local. Si necesitas simular la recepción de eventos, configura explícitamente `MOCK_AUTH_ENABLED=true` en ese archivo. Mantén `FINANZAS_DB_NAME=erp_local` para usar los fixtures. Puedes conectar el portal en desarrollo definiendo también ambas URLs de RRHH.
 
 ```powershell
-npm.cmd run start:dev --prefix back
+.\scripts\Iniciar-Presentacion.ps1 -Entorno Desarrollo
+.\scripts\Iniciar-Presentacion.ps1 -Entorno Desarrollo -Detener
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-ModeloCentral.ps1
 ```
 
-Con Neon, `/api/finanzas/salud` comprueba la
-conexión a la base compartida `si2_22026`, esquema `finanzas`. El administrador y
-las referencias de prueba están restringidos al entorno local. Mantén el archivo
-fuera de Git. Los pasos de migración y seeders de esta guía corresponden a las
-bases locales de desarrollo.
+La suite ejecuta sus migraciones y fixtures en una red interna y en PostgreSQL efímero. Los archivos privados de ambos perfiles están excluidos de Git.
 
 ## Construcción con una CA de npm
 
@@ -59,8 +53,8 @@ Si tu red requiere una CA para npm, guarda el certificado en `.npm-ca.local` y
 construye las imágenes con el secreto de BuildKit desde la raíz.
 
 ```powershell
-docker build --secret id=npm_ca,src=.npm-ca.local -t lesgo-presentacion-api ./back
-docker build --secret id=npm_ca,src=.npm-ca.local --build-arg VITE_RRHH_PORTAL_URL=http://localhost:8081 -t lesgo-presentacion-frontend ./front
+docker build --secret id=npm_ca,src=.npm-ca.local -t lesgo-finanzas-integracion-api ./back
+docker build --secret id=npm_ca,src=.npm-ca.local --build-arg VITE_RRHH_PORTAL_URL=http://localhost:8081 -t lesgo-finanzas-integracion-frontend ./front
 .\scripts\Iniciar-Presentacion.ps1 -SinCompilar
 ```
 
@@ -101,7 +95,7 @@ Reconstruir e iniciar los tres servicios cuando la migración haya confirmado.
 No repetir 06 sobre una base ya migrada. Detalles y bloqueos en
 [MODELO_CENTRAL.md](../../docs/MODELO_CENTRAL.md).
 
-El script de pruebas aplica 01, 02, 04, 06, 08, 09, 10, 11 y 12 a una base efímera.
+El script de pruebas aplica 01, 02, 04, 06 y 08 a 15 a una base efímera.
 
 Para habilitar el receptor común en una base local existente, aplicar la migración 11 después de la 10:
 
@@ -119,11 +113,13 @@ Get-Content -Raw -Encoding utf8 database/local/sql/12_reembolsos_postventa.sql |
 
 Conciliar los `id_reembolso` duplicados antes de migrar. Conciliar también los reembolsos pendientes o ejecutados sin cobro vinculado antes de abrir nuevas reservas o aprobar egresos. La reversa requiere un historial de vínculos vacío. [Contrato de Postventa](../../docs/CONTRATO_INTEGRACION_POSTVENTA.md#límites-conocidos)
 
+Para actualizar una base local existente, continuar con las migraciones pendientes en orden. La 13 habilita la idempotencia financiera, la 14 habilita liquidaciones de RRHH y la 15 habilita los seguimientos administrativos de CRM. La 15 usa el Inbox de la 11, por lo que una base que ya tenga CRM puede incorporar la 13 y la 14 sin repetir la 15. [Idempotencia US14](../../docs/IDEMPOTENCIA_US14.md) · [RRHH local](../../docs/INTEGRACION_RRHH_LOCAL.md) · [Contrato de CRM](../../docs/CONTRATO_INTEGRACION_CRM.md)
+
 ## Datos de desarrollo
 ```powershell
 Get-Content -Raw database/local/sql/07_seeders.sql | docker exec -i finanzas-postgres-local psql -U erp_user -d erp_local -v ON_ERROR_STOP=1
 ```
-No se ejecutan automáticamente. Crea 12 cuentas de cada tipo y, en una instalación
+El comando aplica el seeder a un volumen local anterior. En el Compose de desarrollo se carga al crear el volumen. Crea 12 cuentas de cada tipo y, en una instalación
 vacía, 24 operaciones, 20 autorizaciones y 16 movimientos. Es repetible: omite
 orígenes ya existentes, no reinicia la caja ni duplica operaciones.
 La caja tiene una fila por diseño; los IDs externos son fixtures, no maestros reales.

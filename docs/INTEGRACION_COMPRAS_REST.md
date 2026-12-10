@@ -47,7 +47,7 @@ ya aceptada. Sus pagos pendientes siguen requiriendo la revalidación de la fuen
 No se deduce que una OC es nueva por su ID o por su fecha de emisión: el criterio
 de incorporación de compras históricas debe acordarse con ambos equipos.
 
-La migración **15_integracion_compras_rest.sql** debe revisarse y ejecutarse primero
+La migración **16_integracion_compras_rest.sql** debe revisarse y ejecutarse primero
 en un entorno aislado. Agrega `finanzas.orden_compra_importada`, con la fuente
 inmutable y una FK interna a la cuenta por pagar. No crea FK hacia Compras ni
 reinterpreta obligaciones anteriores. La cuenta central conserva `UNIQUE(id_oc)`.
@@ -160,13 +160,18 @@ Evidencia y archivos Compose: `artifacts/compras-reales-<id>/`. Con `-Mantener`:
 | Servicio de prueba | Dirección |
 |---|---|
 | Frontend Finanzas | `http://localhost:8180` (`admin` / `Admin123!`) |
-| API Finanzas | `http://localhost:3007` |
+| API Finanzas | `http://localhost:3002` |
 | API/Swagger Compras | `http://localhost:3181/api/docs` |
 
 La OC 201 queda pagada por $119.000, la 202 rechazada con deuda pendiente por
 $238.000 y la 203 pendiente por $119.000. Son datos artificiales. La clave usada
 también es ficticia y se configura solo en los Compose generados, no es la clave
-compartida por el equipo. Puertos 3007, 3181 y 8180 deben estar libres.
+compartida por el equipo. Puertos 3002, 3181 y 8180 deben estar libres. Si están
+ocupados, el runner admite `-PuertoApiFinanzas`, `-PuertoApiCompras` y
+`-PuertoFrontend` para pruebas aisladas, sin detener las demos existentes.
+
+El Compose central de los líderes asigna a Finanzas API **3002** y frontend **8083**,
+y a Compras API **3007**. Los puertos 3181/8180 de este runner son exclusivos de QA.
 
 Para detener una demostración conservada, usar los nombres de proyecto y rutas
 registrados en su `resultado.json`:

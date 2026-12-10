@@ -42,15 +42,30 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       await req('/operaciones/1/ejecutar', {}, 404);
     });
     await t.test('dashboard agrupa los últimos doce meses y suma solo movimientos de caja', async () => {
-      const { ingresos, egresos, flujo_neto, meses } = await req('/dashboard');
-      const { mes } = await scalar("SELECT to_char(NOW() AT TIME ZONE 'America/Santiago', 'YYYY-MM') AS mes");
+      const resumen = await req('/dashboard');
+      const { ingresos, egresos, flujo_neto, meses } = resumen;
+      const { mes, mes_historico } = await scalar(`SELECT to_char(NOW() AT TIME ZONE 'America/Santiago', 'YYYY-MM') AS mes,
+        to_char((NOW() AT TIME ZONE 'America/Santiago') - INTERVAL '4 months', 'YYYY-MM') AS mes_historico`);
       assert.equal(ingresos, '150000.00');
       assert.equal(egresos, '120000.00');
       assert.equal(flujo_neto, '30000.00');
       assert.equal(meses.length, 12);
       assert.equal(new Set(meses.map(item => item.mes)).size, 12);
-      assert.deepEqual(meses.at(-1), { mes, ingresos, egresos });
-      assert.ok(meses.slice(0, -1).every(item => item.ingresos === '0' && item.egresos === '0'));
+      assert.deepEqual(meses.at(-1), { mes, ingresos: '100000.00', egresos });
+      assert.deepEqual(meses.at(-5), { mes: mes_historico, ingresos: '50000.00', egresos: '0' });
+      assert.ok(meses.filter(item => item.mes !== mes && item.mes !== mes_historico)
+        .every(item => item.ingresos === '0' && item.egresos === '0'));
+      assert.equal(resumen.saldo_actual, (await req('/caja/saldo')).saldo_actual);
+      assert.equal(resumen.por_cobrar, '0');
+      assert.equal(resumen.por_pagar, '180000.00');
+      assert.equal(resumen.operaciones_pendientes, 0);
+      for (const periodo of [6, 12]) {
+        assert.deepEqual(await req('/dashboard?meses=' + periodo), { ...resumen, meses: meses.slice(-periodo) });
+      }
+      assert.deepEqual(await req('/dashboard?meses=3'), {
+        ...resumen, ingresos: '100000.00', flujo_neto: '-20000.00', meses: meses.slice(-3),
+      });
+      for (const filtro of ['', '0', '4', '13', '3&meses=6']) await req('/dashboard?meses=' + filtro, undefined, 400);
     });
     await t.test('las seis PK y las cinco FK centrales tienen las columnas y destinos correctos y están validadas', async () => {
       const centrales = ['cuenta_cobrar', 'cuenta_pagar', 'operacion_financiera', 'autorizacion_financiera', 'movimiento_financiero', 'cuenta_financiera'];
@@ -123,7 +138,7 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       const resumenAntes = await req('/dashboard');
       const op = await req('/operaciones', { id_cxc: Number(cxc.id_cxc), id_cxp: null, monto: 50 }, 201);
       assert.equal(op.metodo_pago, null);
-      assert.deepEqual(await req('/dashboard'), resumenAntes);
+      assert.deepEqual(await req('/dashboard'), { ...resumenAntes, operaciones_pendientes: resumenAntes.operaciones_pendientes + 1 });
       await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'aprobada' }, 400);
       assert.equal((await req('/operaciones/' + op.id_operacion)).autorizacion, null);
       finalizada = await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'aprobada', metodo_pago: 'transferencia' });
@@ -135,16 +150,23 @@ test('Modelo central: migración, API e integridad PostgreSQL', async t => {
       assert.equal(resumenDespues.ingresos, '150050.00');
       assert.equal(resumenDespues.egresos, resumenAntes.egresos);
       assert.equal(resumenDespues.flujo_neto, '30050.00');
+      assert.equal(resumenDespues.saldo_actual, '10030050.00');
+      assert.equal(resumenDespues.por_cobrar, '50.00');
+      assert.equal(resumenDespues.por_pagar, resumenAntes.por_pagar);
+      assert.equal(resumenDespues.operaciones_pendientes, resumenAntes.operaciones_pendientes);
       await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'aprobada' }, 409);
     });
     await t.test('rechazo exige motivo y no mueve caja', async () => {
       await prepararPagoPostventa(base);
       const saldo = await req('/caja/saldo');
+      const resumenAntes = await req('/dashboard');
       const op = await req('/operaciones', { id_reembolso: 9101, monto: 10 }, 201);
+      assert.deepEqual(await req('/dashboard'), { ...resumenAntes, operaciones_pendientes: resumenAntes.operaciones_pendientes + 1 });
       await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'rechazada', observacion: ' ' }, 400);
       const rechazo = await req('/operaciones/' + op.id_operacion + '/decision', { decision: 'rechazada', observacion: 'No corresponde' });
       assert.equal(rechazo.estado, 'rechazada'); assert.equal(rechazo.movimiento, null);
       assert.equal((await req('/caja/saldo')).saldo_actual, saldo.saldo_actual);
+      assert.deepEqual(await req('/dashboard'), resumenAntes);
     });
     await t.test('caja insuficiente revierte autorización, movimiento y estado', async () => {
       const cxpGrande = await req('/cuentas-pagar', { id_oc: 8004, monto_total: 99999999 }, 201);

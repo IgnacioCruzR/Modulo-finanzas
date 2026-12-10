@@ -35,6 +35,27 @@ if(process.env.FINANZAS_TEST_ISOLATED!=='1')throw new Error('Solo entorno aislad
   assert.equal(registros[0].estado_deuda,'pagada');assert.equal(registros[0].monto_registrado,'119000.00');
   assert.equal(registros[0].metodo_pago,'transferencia');
   assert.equal(registros[1].estado_deuda,'pendiente');assert.equal(registros[1].estado_pago,'rechazada');assert.equal(registros[1].monto_registrado,null);assert.deepEqual(errores,[]);
+  // Regresión de la fusión: indicadores de main, marca/perfil y notificaciones CRM.
+  await page.setViewportSize({width:1440,height:1050});
+  await page.getByRole('button',{name:'Dashboard',exact:true}).click();
+  await page.getByRole('heading',{name:'Saldo actual de caja',exact:true}).waitFor();
+  assert.equal(await page.locator('.metric-card').count(),6);
+  await page.getByLabel('Período del flujo de caja').selectOption('6');
+  await page.waitForFunction(()=>document.querySelectorAll('.chart-month-label').length===6);
+  await page.screenshot({path:'/artifacts/04-dashboard-integrado.png',fullPage:true});
+  await page.getByRole('button',{name:'Mi Perfil',exact:true}).click();
+  const perfil=page.getByRole('dialog',{name:'Mi perfil',exact:true});await perfil.waitFor();
+  assert.equal(await perfil.locator('dd').first().textContent(),'admin');
+  await page.screenshot({path:'/artifacts/05-perfil-integrado.png',fullPage:true});
+  await page.keyboard.press('Escape');await perfil.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'Notificaciones',exact:true}).click();
+  await page.getByText('No hay seguimientos de CRM.',{exact:true}).waitFor();
+  await page.screenshot({path:'/artifacts/06-notificaciones-crm.png',fullPage:true});
+  await page.getByRole('button',{name:'Notificaciones',exact:true}).click();
+  await page.setViewportSize({width:390,height:844});
+  await page.screenshot({path:'/artifacts/07-dashboard-movil.png',fullPage:true});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(errores,[]);
   await fs.writeFile('/artifacts/visual.json',JSON.stringify({resultado:'APROBADO',compras:'simuladas',registros,erroresNavegador:errores},null,2));
   console.log('Visual aprobada: importar, elegir método, aprobar, rechazar y reimportar sin duplicados; escritorio y móvil.');
  }finally{await browser.close();await db.end();}

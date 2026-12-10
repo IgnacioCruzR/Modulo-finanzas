@@ -7,6 +7,10 @@ DO $$ DECLARE c BIGINT; p BIGINT; o BIGINT; BEGIN
  SELECT id_cxp INTO p FROM finanzas.cuenta_pagar WHERE id_oc=75;
  INSERT INTO finanzas.pago(id_cxc,tipo_operacion,monto,metodo_pago,descripcion) VALUES(c,'cobro',50000,'simulado','Abono venta 101') RETURNING id_pago INTO o;
  PERFORM finanzas.decidir_pago(o,1,true); PERFORM finanzas.ejecutar_pago(o);
+ -- Inicio de mes en Chile, dentro de seis meses y fuera de los últimos tres.
+ UPDATE finanzas.movimiento_financiero
+ SET fecha_movimiento = (date_trunc('month', NOW() AT TIME ZONE 'America/Santiago') - INTERVAL '4 months') AT TIME ZONE 'America/Santiago'
+ WHERE id_pago=o;
  INSERT INTO finanzas.pago(id_cxp,tipo_operacion,monto,metodo_pago) VALUES(p,'proveedor',120000,'simulado') RETURNING id_pago INTO o;
  PERFORM finanzas.decidir_pago(o,1,false,'Solicitud no autorizada');
  INSERT INTO finanzas.pago(id_cxp,tipo_operacion,monto,metodo_pago) VALUES(p,'proveedor',120000,'simulado') RETURNING id_pago INTO o;

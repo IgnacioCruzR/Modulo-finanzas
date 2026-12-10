@@ -244,6 +244,9 @@ Ante un `4xx`, E-Commerce **no debe reintentar** el mismo cuerpo. Ante un `5xx` 
 debe reintentar con el **mismo** `id_pago`: la idempotencia garantiza que no se registre dos veces.
 
 ## 5. Notificaciones de cobro
+
+**El mecanismo de recepción de E-Commerce sigue pendiente de confirmación.** Finanzas ya expone el resultado por `GET /api/finanzas/integracion/ecommerce/cobros/{id_pago}`. Push y pull son opciones técnicas del Outbox. [Contratos de salida ERP](CONTRATOS_SALIDA_ERP.md)
+
 Se reutiliza el Outbox existente, descrito en el
 [contrato de Compras §4 y §5](CONTRATO_INTEGRACION_COMPRAS.md#4-formato-de-notificación):
 mismo sobre, misma firma, mismos reintentos y misma consulta por pull. Las operaciones con
@@ -258,26 +261,24 @@ cuenta por cobrar ya se dirigen a `destinatario: "ventas"`.
 - `datos` es un `ResultadoCobro` (§3), **idéntico** a la respuesta de
   `GET /integracion/ecommerce/cobros/:id_pago`: ambos salen de `finanzas.datos_resultado_pago`
   (migración 10). En operaciones de cobro creadas directamente en Finanzas (sin E-Commerce),
-  `datos.cobro` es `null`. Las notificaciones a Compras y Postventa no traen la clave `cobro`.
+  `datos.cobro` es `null`. Los eventos persistidos antes de la migración 10 pueden omitir ese campo.
 - El bloque `cobro` describe el estado **de cada evento**: en `pago.solicitado`,
   `estado_autorizacion` es `pendiente`, `ingreso_registrado` es `false` e `id_mov_fin` es `null`,
   aunque con tarjeta la operación ya esté ejecutada al publicarse.
 - Con **tarjeta**, ambos eventos (`pago.solicitado` y `pago.ejecutado`) se generan en la misma
-  transacción. En pull llegan en orden de `secuencia`. En push, un reintento puede invertirlos.
+  transacción. El pull ordena cada respuesta por `secuencia`. En push, un reintento puede invertirlos.
   Por eso un estado final nunca debe sobrescribirse con `pendiente`.
 - **Push** (si `OUTBOX_PUBLICADOR_ENABLED=true`): `POST` a `OUTBOX_VENTAS_URL` con las
   cabeceras `Idempotency-Key`, `X-Finanzas-Evento` y `X-Finanzas-Firma` (HMAC-SHA256 con
   `OUTBOX_SECRETO`). El receptor responde `2xx` para confirmar.
-- **Pull** (siempre disponible): `GET /api/finanzas/eventos?destinatario=ventas&desde_secuencia=<cursor>&limite=100`.
-  **Es la opción recomendada para empezar**: E-Commerce hoy no tiene un endpoint para recibir
-  avisos de Finanzas, y el pull no le exige crear ninguno.
+- **Pull**: Finanzas ofrece `GET /api/finanzas/eventos?destinatario=ventas&desde_secuencia=<cursor>&limite=100`.
 - Entrega **al menos una vez**: E-Commerce debe deduplicar por `id_evento`.
 
 ## 6. Lo que Finanzas necesita de E-Commerce
 | Endpoint (lado E-Commerce) | Uso | Estado |
 |---|---|---|
 | `GET {INTEGRATION_VENTA_URL}/{id_venta}` | Validar la venta con el adaptador `http-bridge`. Debe responder `200 application/json` con `{ "id": "<id_venta>", "habilitada": true }` ([contrato del puente](../back/Finanzas/v2/README.md#validación-externa)) | **Pendiente**. Hoy solo existe `GET /api/pedidos/cliente/:idCliente/:idPedido`, que exige la sesión del cliente ([MODELO_CENTRAL](MODELO_CENTRAL.md#contratos-observados-y-pendientes)) |
-| `POST {OUTBOX_VENTAS_URL}` | Recibir notificaciones push (§5) | Opcional: no existe hoy, y el pull no lo requiere |
+| `POST {OUTBOX_VENTAS_URL}` | Recibir notificaciones push (§5) | Pendiente, solo si E-Commerce elige push. |
 
 Se propone que la respuesta del puente incluya además `id_pedido`, `id_cliente` y
 `monto_total`. Así Finanzas podría verificar que el pedido corresponde a la venta y detectar
@@ -350,8 +351,8 @@ tarjeta). Se reutilizan `INTEGRATION_VENTA_*`, `OUTBOX_VENTAS_URL` y `OUTBOX_SEC
 8. **Autenticación servicio a servicio** en ambos sentidos. Se propone que E-Commerce firme el
    cuerpo con HMAC (`X-Ecommerce-Firma`), con el mismo mecanismo con que Stripe firma los
    webhooks que E-Commerce ya recibe.
-9. **Push o pull** para recibir las notificaciones: se recomienda pull (§5). Si eligen push,
-   indicar la URL del receptor.
+9. **Mecanismo de recepción** pendiente de confirmación (§5). Si E-Commerce elige push,
+   debe indicar la URL del receptor.
 10. **Reintentos de Stripe**: si E-Commerce reenvía el evento cada vez que Stripe reintenta su
     webhook, Finanzas responde `200` sin duplicar, gracias a la idempotencia por `id_pago`.
 
@@ -422,7 +423,7 @@ En una sola transacción:
    - **Rechaza con motivo**: no hay movimiento y la venta sigue sin cobrar. Si el cliente
      vuelve a pagar, E-Commerce envía un cobro nuevo con otro `id_pago`.
 
-### Paso 5. Finanzas notifica a E-Commerce
+### Paso 5. Finanzas deja disponible el resultado
 Cada cambio de estado deja un evento en `evento_outbox` con `destinatario: "ventas"` (§5):
 
 | Evento | Significado |
@@ -431,8 +432,7 @@ Cada cambio de estado deja un evento en `evento_outbox` con `destinatario: "vent
 | `pago.ejecutado` | Cobro autorizado; el ingreso está en caja |
 | `pago.rechazado` | Cobro rechazado, con su motivo |
 
-E-Commerce los recibe por push (Finanzas hace un POST a su URL) o por pull
-(`GET /eventos?destinatario=ventas`) y actualiza el estado de su pedido.
+E-Commerce puede consultar el estado vigente por `id_pago`. La recepción de eventos mediante push o pull queda pendiente de acuerdo.
 
 ### Por qué no hay un segundo cobro
 - **Finanzas no cobra**: nunca contacta a la pasarela ni al banco; solo **registra** lo que

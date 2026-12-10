@@ -24,13 +24,13 @@ export class OrdenesComprasRestService implements OnApplicationBootstrap, OnModu
   }
   async estado() {
     const permitidas = this.seleccion();
-    return { habilitada: this.client.habilitado, migracion: await this.disponible() ? 'aplicada' : '15-pendiente',
+    return { habilitada: this.client.habilitado, migracion: await this.disponible() ? 'aplicada' : '16-pendiente',
       seleccion_configurada: permitidas.size > 0, oc_permitidas: [...permitidas],
       sincronizacion_automatica: this.client.habilitado && permitidas.size > 0 && this.config.get('COMPRAS_REST_SYNC_ENABLED') === 'true',
       contrato: 'oc-completadas-rest', resultados: 'consulta-con-jwt-admin', pagos: 'completos' };
   }
   private async exigirMigracion() {
-    if (!await this.disponible()) throw new ServiceUnavailableException('Falta aplicar 15_integracion_compras_rest.sql en el entorno aislado.');
+    if (!await this.disponible()) throw new ServiceUnavailableException('Falta aplicar 16_integracion_compras_rest.sql en el entorno aislado.');
   }
   private seleccion() { return seleccionOrdenesCompras(this.config.get('COMPRAS_REST_OC_PERMITIDAS')); }
   private exigirSeleccion() {

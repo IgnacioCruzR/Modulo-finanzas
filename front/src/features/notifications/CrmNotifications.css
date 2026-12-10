@@ -1,0 +1,33 @@
+.notification-popover.crm-notifications {
+  width: min(360px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(480px, calc(100vh - 112px));
+  overflow: auto;
+}
+
+.crm-notifications h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.crm-notifications button {
+  padding: 6px 10px;
+  border: 1px solid #adadad;
+  border-radius: 4px;
+  font: inherit;
+}
+
+.crm-notifications button:not(:disabled),
+.crm-notification summary {
+  cursor: pointer;
+}
+
+.crm-notification {
+  padding: 8px 0;
+  border-top: 1px solid #e1e1e1;
+  overflow-wrap: anywhere;
+}
+
+.crm-notification p {
+  margin: 8px 0;
+}

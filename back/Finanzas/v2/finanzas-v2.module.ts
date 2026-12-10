@@ -16,11 +16,14 @@ import { IntegracionEcommerceController } from './ecommerce/integracion-ecommerc
 import { IntegracionEcommerceService } from './ecommerce/integracion-ecommerce.service';
 import { EventosController } from './eventos/eventos.controller';
 import { EventosLocalGuard } from './eventos/eventos-local.guard';
+import { RecepcionServicioGuard } from './eventos/recepcion-servicio.guard';
 import { ErroresRecepcionEventosFilter } from './eventos/eventos-http';
 import { EventosService } from './eventos/eventos.service';
 import { EventoInboxService } from './eventos/evento-inbox.service';
 import { EventosDistribuidorService } from './eventos/eventos-distribuidor.service';
 import { PROCESADOR_EVENTOS_ERP } from './eventos/eventos-receptor.port';
+import { IntegracionCrmController, NotificacionesCrmController } from './crm/crm.controller';
+import { SeguimientosCrmService } from './crm/crm.service';
 
 import { IdempotenciaService } from './idempotencia/idempotencia.service';
 import { IdempotenciaController } from './idempotencia/idempotencia.controller';
@@ -33,12 +36,12 @@ import { OrdenesComprasRestController } from './compras/ordenes-rest.controller'
 
 @Module({
   imports: [TypeOrmModule.forFeature([...ENTIDADES_V2, ...ENTIDADES_INTEGRACION, ...ENTIDADES_ECOMMERCE])],
-  controllers: [FinanzasV2Controller, FinanzasSaludController, IntegracionComprasController, IntegracionEcommerceController, EventosController, IdempotenciaController, IntegracionRrhhController, OrdenesComprasRestController],
+  controllers: [FinanzasV2Controller, FinanzasSaludController, IntegracionComprasController, IntegracionEcommerceController, EventosController,
+    IdempotenciaController, IntegracionRrhhController, OrdenesComprasRestController, IntegracionCrmController, NotificacionesCrmController],
   providers: [
     FinanzasV2Service, IdFinanzasPipe, IntegracionExternaService, IntegracionComprasService, OutboxService, EventosLocalGuard,
     IntegracionEcommerceService, EventosService, EventoInboxService, EventosDistribuidorService, IdempotenciaService,
-    RrhhClient, IntegracionRrhhService,
-    OrdenesComprasRestClient, OrdenesComprasRestService,
+    RrhhClient, IntegracionRrhhService, OrdenesComprasRestClient, OrdenesComprasRestService, SeguimientosCrmService, RecepcionServicioGuard,
     { provide: PROCESADOR_EVENTOS_ERP, useExisting: EventosDistribuidorService },
     { provide: ADAPTADORES_REFERENCIAS, inject: [ConfigService], useFactory: crearAdaptadoresReferencias },
     { provide: APP_FILTER, useClass: ErroresRecepcionEventosFilter },

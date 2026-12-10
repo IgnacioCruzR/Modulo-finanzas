@@ -1,5 +1,6 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const {Client}=require('pg');
-if(process.env.FINANZAS_TEST_ISOLATED!=='1'||process.env.DB_HOST!=='db'||process.env.DB_NAME!=='erp_local'||process.env.COMPRAS_REST_BASE_URL!=='http://host.docker.internal:3181')throw new Error('Solo entorno Docker QA de Compras real.');
+const puertoFuente=Number(process.env.COMPRAS_REAL_PUERTO_FUENTE_QA||3181);
+if(process.env.FINANZAS_TEST_ISOLATED!=='1'||process.env.DB_HOST!=='db'||process.env.DB_NAME!=='erp_local'||!Number.isInteger(puertoFuente)||puertoFuente<1024||puertoFuente>65535||process.env.COMPRAS_REST_BASE_URL!==`http://host.docker.internal:${puertoFuente}`)throw new Error('Solo entorno Docker QA de Compras real.');
 const base='http://127.0.0.1:3000/api/finanzas';const origen=process.env.COMPRAS_REST_BASE_URL;
 const auth=require('./auth-helper.cjs').crearFetchAutenticado(base);
 const db=new Client({host:'db',database:'erp_local',user:process.env.DB_USER,password:process.env.DB_PASSWORD});

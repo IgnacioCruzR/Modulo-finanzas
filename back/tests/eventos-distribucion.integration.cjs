@@ -221,9 +221,10 @@ test('Distribución de eventos ERP con NestJS y PostgreSQL efímero', async t =>
       const distribuidor = new EventosDistribuidorService(new IntegracionEcommerceService(orm, externos, config, inbox, idempotencia),
         new IntegracionComprasService(orm, externos, idempotencia), inbox, new EventosLocalGuard(config), new FinanzasV2Service(orm, externos));
       const inicial = await estado();
-      const emisor = { modo: 'servicio', id_servicio: 'principal-qa', fuentes: ['ecommerce'] };
+      const emisor = { modo: 'servicio', id_servicio: 'ecommerce',
+        permisos: [{ fuente: 'ecommerce', tipo: 'cobro.confirmado', version: 1 }] };
       const error = (status, codigo) => e => e.getStatus() === status && e.getResponse().codigo === codigo;
-      await assert.rejects(() => distribuidor.procesar(cobro(7006), { ...emisor, fuentes: ['compras'] }), error(403, 'FUENTE_NO_AUTORIZADA'));
+      await assert.rejects(() => distribuidor.procesar(cobro(7006), { ...emisor, id_servicio: 'compras' }), error(403, 'FUENTE_NO_AUTORIZADA'));
       await assert.rejects(() => distribuidor.procesar(cobro(7006), { modo: 'local' }), error(403, 'FUENTE_NO_AUTORIZADA'));
       assert.equal(consultas, 0);
       await assert.rejects(() => distribuidor.procesar(cobro(7006), emisor), error(409, 'VENTA_NO_HABILITADA'));

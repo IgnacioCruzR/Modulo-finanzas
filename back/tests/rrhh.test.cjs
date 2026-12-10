@@ -47,18 +47,25 @@ test('RRHH: falla cerrado ante respuesta errónea, suplantación de identidad o 
 });
 const eventoResultado=(estado='ejecutada')=>({id_evento:'6f1d2c9a-3b7e-4c11-9a0e-5d2f8b7c4e21',
   destinatario:'rrhh',tipo:estado==='ejecutada'?'pago.ejecutado':estado==='rechazada'?'pago.rechazado':'pago.solicitado',
-  datos:{id_operacion:'34',origen:'remuneracion',estado,monto:'850000.50',referencias:{id_liquidacion:'501'},
+  agregado:{tipo:'operacion_financiera',id:'34'},
+  datos:{id_operacion:'34',origen:'remuneracion',estado,monto:'850000.50',moneda:'CLP',referencias:{id_liquidacion:'501'},
     fecha_ejecucion:estado==='ejecutada'?'2026-12-10T01:30:00Z':null,
-    movimiento:estado==='ejecutada'?{id_mov_fin:'27'}:null,
+    movimiento:estado==='ejecutada'?{id_mov_fin:'27',tipo_flujo:'egreso'}:null,
     autorizacion:estado==='rechazada'?{observacion:'No corresponde'}:null}});
 test('resultado RRHH: formato exacto, estados, monto y fecha en calendario chileno',()=>{
   const e=eventoResultado();
   assert.deepEqual(prepararResultadoRrhh(e),{eventId:e.id_evento,payrollId:501,financialOperationId:'34',status:'autorizada',
     paidAmount:850000.50,executionDate:'2026-12-09',financialMovementId:'27'});
   assert.deepEqual(prepararResultadoRrhh(eventoResultado('pendiente')),{eventId:e.id_evento,payrollId:501,financialOperationId:'34',status:'pendiente'});
-  assert.equal(prepararResultadoRrhh(eventoResultado('rechazada')).rejectionReason,'No corresponde');
+  assert.deepEqual(prepararResultadoRrhh(eventoResultado('rechazada')),{eventId:e.id_evento,payrollId:501,financialOperationId:'34',status:'rechazada',rejectionReason:'No corresponde'});
   const mala=eventoResultado('rechazada');mala.datos.autorizacion.observacion='x'.repeat(256);
   assert.throws(()=>prepararResultadoRrhh(mala),ResultadoRrhhIncompatible);
+});
+test('resultado RRHH: rechaza moneda, operación o movimiento inconsistentes',()=>{
+  const e=eventoResultado();
+  for(const cambio of [{moneda:'USD'},{id_operacion:'35'},{movimiento:{id_mov_fin:'27',tipo_flujo:'ingreso'}}]){
+    assert.throws(()=>prepararResultadoRrhh({...e,datos:{...e.datos,...cambio}}),ResultadoRrhhIncompatible);
+  }
 });
 test('resultado RRHH: usa el ID real en la ruta y autentica con JWT de RRHH',async t=>{
   const e=eventoResultado();
@@ -66,6 +73,7 @@ test('resultado RRHH: usa el ID real en la ruta y autentica con JWT de RRHH',asy
     assert.equal(url.pathname,'/hr/liquidaciones/501/resultado-financiero');
     assert.equal(init.headers.get('Authorization'),'Bearer qa-token');
     assert.equal(JSON.parse(init.body).eventId,e.id_evento);
+    assert.equal(init.headers.get('Idempotency-Key'),e.id_evento);
     return Response.json({duplicate:false,payroll:{id:501,financialOperationId:'34',financialAuthorizationStatus:'autorizada',
       paidAmount:850000.50,paymentExecutionDate:'2026-12-09',financialMovementId:'27'}},{status:201});
   });

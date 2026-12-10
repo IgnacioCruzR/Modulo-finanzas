@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Param, PipeTransform, Post, Query, Req, Res } from '@nestjs/common';
-import { CrearCuentaCobrarDto, CrearCuentaPagarDto, CrearOperacionDto, DecisionOperacionDto, FiltrosCuentaDto, FiltrosOperacionDto } from './finanzas-v2.dto';
+import { CrearCuentaCobrarDto, CrearCuentaPagarDto, CrearOperacionDto, DecisionOperacionDto, FiltrosCuentaDto, FiltrosDashboardDto, FiltrosOperacionDto } from './finanzas-v2.dto';
 import { FinanzasV2Service } from './finanzas-v2.service';
 import { Public } from '../../auth/public.decorator';
 import { Role } from '../../auth/roles.enum';
@@ -89,7 +89,7 @@ export class FinanzasV2Controller {
   @Roles(Role.ADMIN, Role.CAJERO)
   @Get('caja/saldo') saldo() { return this.service.saldo(); }
   @Roles(Role.ADMIN, Role.CAJERO)
-  @Get('dashboard') dashboard() { return this.service.resumenDashboard(); }
+  @Get('dashboard') dashboard(@Query() filtro: FiltrosDashboardDto) { return this.service.resumenDashboard(Number(filtro.meses ?? 12)); }
   @Roles(Role.ADMIN, Role.CAJERO)
   @Get('movimientos') movimientos() { return this.service.movimientos(); }
 }

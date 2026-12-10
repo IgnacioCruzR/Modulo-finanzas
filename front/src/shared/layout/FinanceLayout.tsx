@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { rrhhPortal, useFinanceSession } from '../../app/FinanceSession';
+import { CrmNotifications } from '../../features/notifications/CrmNotifications';
 import { clearFinanceToken } from '../services/api/session-token';
 import { currentSession, setSession } from '../services/api/session';
 import { LesgoBrand } from './LesgoBrand';
@@ -75,7 +76,6 @@ function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
       return (
         <svg {...common}>
           <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Zm-8 12h4" />
-          <circle cx="19" cy="5" r="2" fill="#c71f1a" stroke="none" />
         </svg>
       );
     case 'logout':
@@ -102,8 +102,8 @@ export function FinanceLayout({
   children: ReactNode;
 }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const session = useFinanceSession();
-  const profile = session ?? currentSession()?.user;
+  const session = useFinanceSession() ?? currentSession()?.user;
+  const profile = session;
   const profileId = useId();
   const profileTitleId = useId();
   const email = profile && 'email' in profile && typeof profile.email === 'string' ? profile.email : null;
@@ -151,16 +151,13 @@ export function FinanceLayout({
               type="button"
               aria-label="Notificaciones"
               aria-expanded={notificationsOpen}
+              aria-controls={notificationsOpen ? 'crm-notifications' : undefined}
               onClick={() => setNotificationsOpen((isOpen) => !isOpen)}
             >
               <Icon name="bell" size={22} />
               <span className="action-label">Notificaciones</span>
             </button>
-            {notificationsOpen && (
-              <div className="notification-popover" role="status">
-                No tienes notificaciones nuevas.
-              </div>
-            )}
+            {notificationsOpen && <CrmNotifications key={session?.id} puedeConsultar={session?.role === 'ADMIN'} />}
           </div>
           <button className="header-action" type="button" aria-label={rrhhPortal ? 'Volver al portal LESGO' : 'Cerrar sesión'}
             onClick={rrhhPortal ? () => { clearFinanceToken(); window.location.assign(rrhhPortal); } : () => setSession(null)}>

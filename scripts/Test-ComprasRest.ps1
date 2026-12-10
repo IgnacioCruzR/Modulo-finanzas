@@ -52,7 +52,8 @@ try {
   if($LASTEXITCODE -ne 0){throw 'Fallo el historial ficticio.'}
   $taskSnapshot="SELECT md5(concat((SELECT jsonb_agg(c ORDER BY id_cxp) FROM finanzas.cuenta_pagar c)::text,(SELECT jsonb_agg(o ORDER BY id_operacion) FROM finanzas.operacion_financiera o)::text,(SELECT jsonb_agg(a ORDER BY id_autorizacion) FROM finanzas.autorizacion_financiera a)::text,(SELECT jsonb_agg(m ORDER BY id_mov_fin) FROM finanzas.movimiento_financiero m)::text,(SELECT saldo_actual FROM finanzas.v_saldo_caja)::text))"
   $antes=& docker exec $taskPg psql -U erp_user -d erp_local -Atc $taskSnapshot
-  Invoke-TaskSql 'database/local/sql/15_integracion_compras_rest.sql'
+  Invoke-TaskSql 'database/local/sql/15_seguimientos_crm.sql'
+  Invoke-TaskSql 'database/local/sql/16_integracion_compras_rest.sql'
   $despues=& docker exec $taskPg psql -U erp_user -d erp_local -Atc $taskSnapshot
   if($LASTEXITCODE -ne 0 -or $antes -ne $despues){throw 'La migracion altero el historial QA anterior.'}
   $taskMockFile=Join-Path $taskRoot 'back/tests/compras-rest.mock.cjs'
