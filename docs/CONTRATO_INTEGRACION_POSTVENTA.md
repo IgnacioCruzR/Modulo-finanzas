@@ -66,10 +66,10 @@ Finanzas envía `aprobado` después de registrar el egreso. `Pago confirmado` in
 
 Usa `RRHH_API_URL=http://rrhh-backend:3000` y `OUTBOX_POSTVENTA_URL=http://postventa-api:3000/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas`. Conserva `{id_reembolso}` literal y guarda `FINANCE_CALLBACK_TOKEN` en `.env.integracion` privado. El publicador permanece deshabilitado por defecto. Configura `OUTBOX_PUBLICADOR_ENABLED=true` cuando el receptor real implemente este contrato.
 
-Con la red externa `erp` y Postventa disponibles, conecta la API de Finanzas a esa red con el archivo adicional de Compose. PostgreSQL y el frontend mantienen la red propia del proyecto.
+Configura `FINANZAS_ERP_NETWORK` con el nombre de la red externa (`erp-central_erp` en el Compose central) y `FINANZAS_ERP_NETWORK_EXTERNAL=true`. PostgreSQL y el frontend usan la red propia del proyecto.
 
 ```powershell
-docker compose --env-file .env.integracion -f compose.yaml -f compose.erp.yaml up -d --build
+docker compose --env-file .env.integracion up -d --build
 ```
 
 ## Respuestas

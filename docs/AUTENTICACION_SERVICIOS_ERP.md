@@ -20,7 +20,7 @@ node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('h
 
 Guarda cada valor en el archivo de entorno privado de Finanzas y comparte con cada módulo únicamente su propia clave para que la use como `X-Api-Key`. Las claves admiten entre 32 y 128 caracteres de `A-Z`, `a-z`, `0-9`, guion o guion bajo. Una variable vacía deja inhabilitada la credencial de ese módulo. Si se repite una clave en dos variables, esa clave se rechaza.
 
-El script de inicio genera claves distintas en `.env.integracion` si el archivo todavía no existe. El perfil de desarrollo lee `.env.presentacion`. Si ejecutas la API directamente, usa tu `.env` privado. Vuelve a ejecutar el inicio de Compose para aplicar los cambios. [Arranque local](../database/local/USO_LOCAL.md#integración-local-en-un-mismo-pc) · [Eventos ERP](GUIA_INTEGRACION_EVENTOS_ERP.md) · [CRM](CONTRATO_INTEGRACION_CRM.md)
+El script de inicio usa `.env` o conserva `.env.integracion` cuando ya existe. Cuando crea el archivo integrado, genera claves independientes. El entorno de desarrollo lee `.env.presentacion`. Vuelve a ejecutar el inicio de Compose para aplicar los cambios. [Arranque local](../database/local/USO_LOCAL.md#integración-local-en-un-mismo-pc) · [Eventos ERP](GUIA_INTEGRACION_EVENTOS_ERP.md) · [CRM](CONTRATO_INTEGRACION_CRM.md)
 
 ## Permisos y respuestas
 

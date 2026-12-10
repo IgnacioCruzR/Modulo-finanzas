@@ -70,11 +70,11 @@ a `16_integracion_compras_rest.sql`, actualizando código, scripts y documentaci
 Este cambio renombra el archivo; conserva las tablas, funciones y reglas de Compras.
 No se ejecutó una migración ni se modificaron datos de Neon durante la fusión.
 
-El Compose central proporcionado por los líderes asigna a Finanzas API **3002** y
-frontend **8083**, a RRHH API **3001**, y a Compras API **3007**. Los ejemplos y el
-puerto publicado de Finanzas siguen esa distribución. El perfil independiente
-conserva frontend 5179; las pruebas pueden utilizar puertos de QA distintos para
-no detener servicios ya iniciados.
+Para la configuración actual, el Compose central usa API **3002** y frontend
+**8083** para Finanzas, API **3008** para RRHH y API **3007** para Compras.
+El Compose de Finanzas publica el frontend en **8083** por defecto. Las pruebas
+pueden usar otros puertos para evitar conflictos con servicios en ejecución.
+[Guía de arranque](../database/local/USO_LOCAL.md)
 
 Validación de la combinación:
 

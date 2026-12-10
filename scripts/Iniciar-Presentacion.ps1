@@ -29,9 +29,10 @@ try {
         if ($Proyecto -eq 'lesgo-finanzas-integracion') {
             throw 'El proyecto lesgo-finanzas-integracion está reservado para el volumen integrado.'
         }
-        $compose += @('-f', 'compose.desarrollo.yaml')
     } else {
-        if (!$ArchivoEnv) { $ArchivoEnv = '.env.integracion' }
+        if (!$ArchivoEnv) {
+            $ArchivoEnv = if (Test-Path -LiteralPath '.env.integracion' -PathType Leaf) { '.env.integracion' } else { '.env' }
+        }
         if (!$Proyecto) { $Proyecto = 'lesgo-finanzas-integracion' }
         if ($Proyecto -eq 'lesgo-presentacion') {
             throw 'El proyecto lesgo-presentacion está reservado para el volumen de desarrollo.'
@@ -39,13 +40,12 @@ try {
     }
     $compose += @('--env-file', $ArchivoEnv, '-p', $Proyecto)
 
-    if (-not (Test-Path -LiteralPath $ArchivoEnv -PathType Leaf)) {
+    $rutaEnv = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ArchivoEnv)
+    $existe = Test-Path -LiteralPath $rutaEnv -PathType Leaf
+    if (-not $existe) {
         if ($Detener) { throw "Falta $ArchivoEnv para identificar la configuración del entorno." }
-        if ($Entorno -eq 'Desarrollo') {
-            @("FINANZAS_DB_PASSWORD=$(New-PresentationSecret)", 'FINANZAS_PORT=5178') |
-                Set-Content -LiteralPath $ArchivoEnv -Encoding ASCII
-        } else {
-            $claves = @('FINANZAS_DB_PASSWORD', 'JWT_SECRET', 'ERP_API_KEY_COMPRAS',
+        if ($Entorno -eq 'Integracion') {
+            $claves = @('FINANZAS_DB_PASSWORD', 'ERP_API_KEY_COMPRAS',
                 'ERP_API_KEY_ECOMMERCE', 'ERP_API_KEY_POSTVENTA', 'ERP_API_KEY_CRM', 'COMPRAS_RESULTADOS_API_KEY')
             $config = foreach ($linea in (Get-Content -LiteralPath '.env.integracion.example' -Encoding UTF8)) {
                 if ($linea.EndsWith('=') -and $linea.TrimEnd('=') -in $claves) {
@@ -54,7 +54,6 @@ try {
                     $linea
                 }
             }
-            $rutaEnv = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ArchivoEnv)
             [System.IO.File]::WriteAllLines($rutaEnv, [string[]]$config, [System.Text.UTF8Encoding]::new($false))
         }
     }
@@ -63,6 +62,35 @@ try {
         & docker compose @compose down
         if ($LASTEXITCODE -ne 0) { throw 'Docker Compose no pudo detener el entorno local.' }
         return
+    }
+
+    $lineas = if (Test-Path -LiteralPath $rutaEnv -PathType Leaf) { [System.IO.File]::ReadAllLines($rutaEnv) }
+    $cambios = [ordered]@{}
+    if (-not ($lineas -match '^\s*(?:FINANZAS_DB_PASSWORD|PRESENTACION_DB_PASSWORD)\s*=\s*[^\s#]')) {
+        $cambios.FINANZAS_DB_PASSWORD = New-PresentationSecret
+    }
+    if ($Entorno -eq 'Desarrollo') {
+        $ajustes = [ordered]@{
+            APP_ENV = 'local'
+            INTEGRATION_MODE = 'local-fixtures'
+            FINANZAS_SEED_DEMO = 'true'
+            FINANZAS_PORT = '5178'
+            RRHH_API_URL = ''
+            RRHH_PORTAL_URL = ''
+            ECOMMERCE_AUTORIZADOR_ID = '1'
+        }
+        foreach ($nombre in $ajustes.Keys) {
+            if (-not ($lineas -match "^\s*$nombre\s*=")) { $cambios[$nombre] = $ajustes[$nombre] }
+        }
+        if (-not ($lineas -match '^\s*JWT_SECRET\s*=\s*[^\s#]')) {
+            $cambios.JWT_SECRET = New-PresentationSecret
+        }
+    }
+    if ($cambios.Count) {
+        $nuevas = foreach ($nombre in $cambios.Keys) { "$nombre=$($cambios[$nombre])" }
+        $patron = '^\s*(?:' + ($cambios.Keys -join '|') + ')\s*='
+        $contenido = @($lineas | Where-Object { $_ -notmatch $patron }) + @($nuevas)
+        [System.IO.File]::WriteAllLines($rutaEnv, [string[]]$contenido, [System.Text.UTF8Encoding]::new($false))
     }
 
     [string[]]$buildOptions = if ($SinCompilar) { '--no-build', '--pull', 'never' } else { '--build' }

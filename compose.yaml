@@ -7,6 +7,7 @@ services:
       POSTGRES_DB: ${FINANZAS_DB_NAME:-erp_local}
       POSTGRES_USER: ${FINANZAS_DB_USER:-finanzas}
       POSTGRES_PASSWORD: ${FINANZAS_DB_PASSWORD:-${PRESENTACION_DB_PASSWORD:-}}
+      FINANZAS_SEED_DEMO: ${FINANZAS_SEED_DEMO:-false}
     volumes:
       - finanzas-db:/var/lib/postgresql/data
       - ./database/local/sql:/sql/finanzas:ro
@@ -31,23 +32,23 @@ services:
     environment:
       API_HOST: 0.0.0.0
       PORT: 3000
-      APP_ENV: production
+      APP_ENV: ${APP_ENV:-production}
       DB_HOST: postgres
       DB_PORT: 5432
       DB_NAME: ${FINANZAS_DB_NAME:-erp_local}
       DB_USER: ${FINANZAS_DB_USER:-finanzas}
       DB_PASSWORD: ${FINANZAS_DB_PASSWORD:-${PRESENTACION_DB_PASSWORD:-}}
       DB_SSL: 'false'
-      RRHH_API_URL: ${RRHH_API_URL:-http://host.docker.internal:3001}
+      RRHH_API_URL: ${RRHH_API_URL-http://host.docker.internal:${RRHH_HOST_PORT:-3008}}
       RRHH_MODULE_API_KEY: ${RRHH_MODULE_API_KEY:-}
-      MOCK_AUTH_ENABLED: 'false'
+      MOCK_AUTH_ENABLED: ${MOCK_AUTH_ENABLED:-false}
       ERP_API_KEY_COMPRAS: ${ERP_API_KEY_COMPRAS:-}
       ERP_API_KEY_ECOMMERCE: ${ERP_API_KEY_ECOMMERCE:-}
       ERP_API_KEY_POSTVENTA: ${ERP_API_KEY_POSTVENTA:-}
       ERP_API_KEY_CRM: ${ERP_API_KEY_CRM:-}
-      INTEGRATION_MODE: http
+      INTEGRATION_MODE: ${INTEGRATION_MODE:-http}
       JWT_SECRET: ${JWT_SECRET:-}
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
       INTEGRATION_TIMEOUT_MS: ${INTEGRATION_TIMEOUT_MS:-5000}
       INTEGRATION_VENTA_ADAPTER: ${INTEGRATION_VENTA_ADAPTER:-}
       INTEGRATION_ORDEN_COMPRA_ADAPTER: ${INTEGRATION_ORDEN_COMPRA_ADAPTER:-}
@@ -76,7 +77,7 @@ services:
       COMPRAS_REST_TIMEOUT_MS: ${COMPRAS_REST_TIMEOUT_MS:-5000}
       COMPRAS_REST_SYNC_ENABLED: ${COMPRAS_REST_SYNC_ENABLED:-false}
       COMPRAS_REST_SYNC_INTERVALO_MS: ${COMPRAS_REST_SYNC_INTERVALO_MS:-60000}
-      RRHH_BASE_URL: ${RRHH_BASE_URL:-http://host.docker.internal:3001}
+      RRHH_BASE_URL: ${RRHH_BASE_URL:-${RRHH_API_URL:-http://host.docker.internal:${RRHH_HOST_PORT:-3008}}}
       RRHH_ACCESS_TOKEN: ${RRHH_ACCESS_TOKEN:-}
       RRHH_USERNAME: ${RRHH_USERNAME:-}
       RRHH_PASSWORD: ${RRHH_PASSWORD:-}
@@ -86,6 +87,11 @@ services:
       RRHH_RESULTADOS_ENABLED: ${RRHH_RESULTADOS_ENABLED:-false}
       OUTBOX_RRHH_URL: ${OUTBOX_RRHH_URL:-}
       ECOMMERCE_AUTORIZADOR_ID: ${ECOMMERCE_AUTORIZADOR_ID:-}
+    networks:
+      default:
+      erp:
+        aliases:
+          - finanzas-api
     depends_on:
       postgres:
         condition: service_healthy
@@ -99,12 +105,12 @@ services:
     build:
       context: ./front
       args:
-        VITE_RRHH_PORTAL_URL: ${RRHH_PORTAL_URL:-http://localhost:8081}
+        VITE_RRHH_PORTAL_URL: ${RRHH_PORTAL_URL-http://localhost:8081}
     depends_on:
       api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${FINANZAS_PORT:-${PRESENTACION_FINANZAS_PORT:-5179}}:80"
+      - "127.0.0.1:${FINANZAS_PORT:-${PRESENTACION_FINANZAS_PORT:-8083}}:80"
     healthcheck:
       test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1/healthz && wget -q -O /dev/null http://127.0.0.1/api/finanzas/salud']
       interval: 3s
@@ -113,3 +119,9 @@ services:
 
 volumes:
   finanzas-db:
+
+networks:
+  default:
+  erp:
+    name: ${FINANZAS_ERP_NETWORK:-${COMPOSE_PROJECT_NAME}_erp}
+    external: ${FINANZAS_ERP_NETWORK_EXTERNAL:-false}
