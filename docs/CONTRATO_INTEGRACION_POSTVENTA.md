@@ -43,7 +43,7 @@ Finanzas exige el ID solicitado, `habilitada: true`, `estado: "aprobado"` y un m
 
 ## Recepción y decisión financiera
 
-Enviar `postventa/reembolso.solicitado/1` a `POST /api/finanzas/integracion/eventos`. La ruta común exige JWT con rol `ADMIN` y mantiene la restricción local de SCRUM-43. `POST /api/finanzas/operaciones` conserva el cuerpo plano y usa las mismas reglas. Ambas rutas responden `201` al crear y `200` al repetir una solicitud equivalente. Usar `POST /api/finanzas/operaciones/:id_operacion/decision` para aprobar o rechazar con los permisos vigentes. La recepción solo reserva saldo. [Ejemplo del evento y solicitudes HTTP](GUIA_INTEGRACION_EVENTOS_ERP.md#postventa)
+Enviar `postventa/reembolso.solicitado/1` a `POST /api/finanzas/integracion/eventos` con la `X-Api-Key` de Postventa. `POST /api/finanzas/operaciones` conserva el cuerpo plano y la autenticación JWT de usuario. Ambas rutas responden `201` al crear y `200` al repetir una solicitud equivalente. Usar `POST /api/finanzas/operaciones/:id_operacion/decision` para aprobar o rechazar con los permisos vigentes. La recepción solo reserva saldo. [Autenticación de servicios](AUTENTICACION_SERVICIOS_ERP.md) · [Ejemplo del evento](GUIA_INTEGRACION_EVENTOS_ERP.md#postventa)
 
 La migración 12 vincula la operación al cobro y hace único `id_reembolso` en Finanzas. El reenvío conserva monto, método solicitado y descripción opcional. La descripción es una nota financiera y, cuando se omite, se usa el motivo de Postventa. El UUID se deduplica por Inbox en la ruta común. Un UUID nuevo con la misma clave de negocio recupera el estado vigente. El cambio de método al aprobar conserva la huella de la solicitud original.
 
@@ -78,4 +78,4 @@ Finanzas envía `aprobado` después de registrar el egreso. `Pago confirmado` in
 
 - **Unicidad por caso.** El contrato de consulta expone `id_reembolso` y carece de un `id_caso`. Finanzas garantiza una operación por `id_reembolso`. Postventa aplica la regla por caso. Para verificarla de manera independiente hace falta que Postventa confirme la relación unívoca entre caso y reembolso o exponga el identificador del caso. Una venta o un pago pueden tener más de un caso.
 - **Historial previo.** La migración preserva las operaciones existentes. Si encuentra IDs duplicados, detiene la aplicación para conciliación. Los reembolsos pendientes o ejecutados sin cobro vinculado bloquean nuevas reservas y aprobaciones hasta que se concilien sus referencias mediante una migración de datos revisada. Los rechazos financieros pueden cerrar solicitudes históricas pendientes. La reversa exige que el historial de vínculos esté vacío.
-- **Producción.** La recepción común sigue restringida al entorno local. La identidad entre servicios depende de SCRUM-43. Las pruebas consultan un simulador HTTP local del contrato con PostgreSQL efímero.
+- **Pruebas.** El contrato se comprueba con un simulador HTTP local y PostgreSQL efímero.

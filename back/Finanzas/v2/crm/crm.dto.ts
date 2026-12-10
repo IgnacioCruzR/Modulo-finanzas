@@ -2,6 +2,8 @@ import { BadRequestException } from '@nestjs/common';
 import { Equals, IsISO8601, IsInt, IsObject, IsPositive, IsString, IsUUID, Matches, Max, MaxLength, NotContains, isObject, validateSync } from 'class-validator';
 import type { EventoErp } from '../contratos/evento-erp.contrato';
 
+export const PERMISO_SEGUIMIENTO_CRM = { fuente: 'crm', tipo: 'seguimiento.creado', version: 1 } as const;
+
 class SeguimientoCrmDto {
   @IsInt() @IsPositive() @Max(Number.MAX_SAFE_INTEGER) idSeguimientoCrm!: number;
   @IsInt() @IsPositive() @Max(Number.MAX_SAFE_INTEGER) idInteraccion!: number;
@@ -14,8 +16,8 @@ class SeguimientoCrmDto {
 
 class EventoCrmDto {
   @IsUUID() id!: string;
-  @Equals('crm') source!: 'crm';
-  @Equals('seguimiento.creado') type!: 'seguimiento.creado';
+  @Equals(PERMISO_SEGUIMIENTO_CRM.fuente) source!: typeof PERMISO_SEGUIMIENTO_CRM.fuente;
+  @Equals(PERMISO_SEGUIMIENTO_CRM.tipo) type!: typeof PERMISO_SEGUIMIENTO_CRM.tipo;
   @Matches(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/)
   @IsISO8601({ strict: true, strictSeparator: true }) occurredAt!: string;
   @Equals('1.0') version!: '1.0';
@@ -41,16 +43,16 @@ export interface DatosSeguimientoCrm {
   estado_crm: string;
 }
 
-export type EventoSeguimientoCrm = EventoErp<'crm', 'seguimiento.creado', 1, DatosSeguimientoCrm>;
+export type EventoSeguimientoCrm = EventoErp<
+  typeof PERMISO_SEGUIMIENTO_CRM.fuente, typeof PERMISO_SEGUIMIENTO_CRM.tipo, typeof PERMISO_SEGUIMIENTO_CRM.version, DatosSeguimientoCrm
+>;
 
 export function adaptarEventoCrm(cuerpo: unknown): EventoSeguimientoCrm {
   const evento = validarDto(new EventoCrmDto(), cuerpo);
   const datos = validarDto(new SeguimientoCrmDto(), evento.payload);
   return {
     id_evento: evento.id.toLowerCase(),
-    fuente: evento.source,
-    tipo: evento.type,
-    version: 1,
+    ...PERMISO_SEGUIMIENTO_CRM,
     fecha: new Date(evento.occurredAt).toISOString(),
     datos: {
       id_seguimiento_crm: datos.idSeguimientoCrm,

@@ -28,7 +28,7 @@ SCRUM-71 define el contrato JSON de los eventos que Finanzas recibe y publica. L
 
 En el Outbox, `destinatario` depende del origen de la operación. Cuenta por pagar corresponde a `compras`, cuenta por cobrar a `ventas`, reembolso a `postventa` y remuneración a `rrhh`. El sobre se basa en `NotificacionPago`. Los cobros de E-Commerce agregan `datos.cobro` desde la migración 10. En los cobros creados directamente en Finanzas ese campo vale `null`. Los eventos previos a la migración pueden omitirlo. Los cuerpos que se entregan a Postventa y RRHH se adaptan al contrato de cada receptor. [Canales y contratos de salida](CONTRATOS_SALIDA_ERP.md)
 
-El receptor común de Finanzas procesa en entorno local los sobres de E-Commerce, Compras y Postventa. Los POST históricos de Compras y de operaciones financieras siguen recibiendo cuerpos planos. [Manejadores e idempotencia](../back/Finanzas/v2/README.md#receptor-común-de-eventos-erp)
+El receptor común de Finanzas procesa los sobres de E-Commerce, Compras y Postventa con la API Key de cada módulo. Los POST históricos de Compras y de operaciones financieras siguen recibiendo cuerpos planos. [Autenticación de servicios](AUTENTICACION_SERVICIOS_ERP.md) · [Manejadores e idempotencia](../back/Finanzas/v2/README.md#receptor-común-de-eventos-erp)
 
 ## Versionado, idempotencia y trazabilidad
 
@@ -201,6 +201,6 @@ Salida implementada para `postventa`, con el identificador de reembolso en `dato
 | E-Commerce y Ventas | Definir quién emite `id_venta`, su relación con `id_pedido`, cuándo la venta admite cobro y el endpoint externo de validación. |
 | Compras | Confirmar la adopción de los sobres propuestos y el contrato externo de validación de OC. |
 | Postventa | Confirmar cómo verificar una solicitud por caso. La respuesta acordada permite garantizar una operación por `id_reembolso`. Acordar la activación y el consumo de notificaciones con identidad de servicio. |
-| RRHH y módulos emisores | Acordar identidad y permisos entre servicios. El receptor actual exige JWT de usuario administrador y entorno local. `ECOMMERCE_AUTORIZADOR_ID` identifica al autorizador financiero de tarjeta. La firma de salida del Outbox es independiente del guard de entrada. |
+| RRHH y módulos emisores | Configurar una API Key por emisor. `ECOMMERCE_AUTORIZADOR_ID` identifica al autorizador financiero de tarjeta. La firma de salida del Outbox es independiente del guard de entrada. |
 
-[Contratos externos observados](MODELO_CENTRAL.md#contratos-observados-y-pendientes) · [Guard local](../back/Finanzas/v2/eventos/eventos-local.guard.ts)
+[Contratos externos observados](MODELO_CENTRAL.md#contratos-observados-y-pendientes) · [Configuración de claves](AUTENTICACION_SERVICIOS_ERP.md)

@@ -31,7 +31,7 @@ Prefijo: `/api/finanzas`. BIGINT y NUMERIC se devuelven como cadenas.
 | POST | /integracion/ecommerce/cobros | Recibir un cobro confirmado por E-Commerce (idempotente por id_pago); tarjeta se autoriza al recibirla, transferencia queda pendiente |
 | GET | /integracion/ecommerce/cobros/:id_pago | Estado y resultado del cobro |
 | GET | /cobros-ecommerce | Bandeja de cobros; filtros estado (pendiente/autorizada/rechazada), metodo_pago, venta y pedido |
-| POST | /integracion/eventos | Validar y distribuir eventos ERP en entorno local de pruebas |
+| POST | /integracion/eventos | Validar y distribuir eventos ERP con la API Key del emisor |
 | GET | /eventos | Notificaciones del Outbox (pull) por destinatario y cursor |
 | GET | /eventos/resumen | Conteo del Outbox por destinatario y estado |
 | POST | /eventos/:id_evento/reintentar | Reencolar un evento fallido |
@@ -66,7 +66,7 @@ La restricción única del Inbox serializa recepciones concurrentes del mismo UU
 
 ### Seguridad y dependencias
 
-El receptor exige JWT de usuario con rol `ADMIN` y devuelve `403 NO_AUTORIZADO` fuera del entorno local autorizado. El contexto local se genera en el servidor. El contexto de servicio admite fuentes atribuidas a un principal verificado, cuya autenticación y autorización productivas siguen dependiendo de SCRUM-43. Los identificadores y la fuente declarados en el evento carecen de autoridad financiera. Los adaptadores verifican la venta, la OC y el reembolso según sus contratos. Quedan pendientes la definición y validación externa de `id_venta`, la adopción de los sobres de Compras y la comprobación independiente de una solicitud por caso en Postventa.
+El guard de recepción deriva la identidad de la `X-Api-Key` y autoriza los eventos por fuente, tipo y versión. Los adaptadores verifican la venta, la OC y el reembolso según sus contratos. Quedan pendientes la definición y validación externa de `id_venta`, la adopción de los sobres de Compras y la comprobación independiente de una solicitud por caso en Postventa. [Configuración y permisos](../../../docs/AUTENTICACION_SERVICIOS_ERP.md)
 
 ## Payloads
 Cuenta por cobrar: `{"id_venta":7001,"monto_total":100000}`.
@@ -107,7 +107,7 @@ Compras y E-Commerce comparten un servicio transaccional de idempotencia. Ver
 
 Node 22 y PostgreSQL 17. Configuración .env en back/ o raíz; synchronize=false.
 En la presentación, la sesión proviene del portal de RRHH. La API consulta los roles vigentes y exige jefatura para decidir operaciones. En el modo autónomo, `POST /auth/login` y `POST /api/auth/login` emiten un JWT local. Salud informa `autenticacion: "jwt"`.
-El receptor común requiere además `MOCK_AUTH_ENABLED=true`, `APP_ENV=local` o `test`, y la base `erp_local` en `localhost`, `127.0.0.1`, `::1`, `postgres` o `db`. La variable habilita la ruta local. El guard global sigue verificando el token.
+La alternativa simulada de recepción requiere JWT de `ADMIN`, `MOCK_AUTH_ENABLED=true`, `APP_ENV=local` o `test`, y la base `erp_local` en `localhost`, `127.0.0.1`, `::1`, `postgres` o `db`. [Autenticación de servicios](../../../docs/AUTENTICACION_SERVICIOS_ERP.md)
 
 ## Validación externa
 

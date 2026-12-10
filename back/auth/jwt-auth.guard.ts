@@ -4,6 +4,7 @@ import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { ExtractJwt } from 'passport-jwt';
 import { IS_PUBLIC_KEY } from './public.decorator';
+import { RECEPCION_SERVICIO, type CanalRecepcion } from './recepcion-servicio.metadata';
 import { RrhhClient } from './rrhh.client';
 
 @Injectable()
@@ -21,6 +22,11 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       context.getClass(),
     ]);
     if (isPublic) return true;
+    const recepcion = this.reflector.getAllAndOverride<CanalRecepcion>(RECEPCION_SERVICIO, [
+      context.getHandler(), context.getClass(),
+    ]);
+    // En las rutas anotadas, el guard de recepción verifica la clave y construye el emisor.
+    if (recepcion && context.switchToHttp().getRequest().headers['x-api-key'] !== undefined) return true;
     return this.rrhh.habilitado ? this.autenticarConRrhh(context) : super.canActivate(context);
   }
 

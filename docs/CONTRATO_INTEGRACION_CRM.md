@@ -25,15 +25,15 @@
 
 Todos los campos son obligatorios. `id` es un UUID, `occurredAt` es una fecha ISO 8601 con zona horaria y precisión de hasta milisegundos, y `fechaProgramada` es una fecha `YYYY-MM-DD`. Los cuatro identificadores del `payload` son enteros positivos seguros de JSON. `accionRequerida` y `estado` se conservan como texto y admiten hasta 2000 y 50 caracteres, respectivamente. El adaptador mapea `version` a la revisión ERP `1` y `estado` a `estado_crm`.
 
-La rama usa JWT de usuario. La recepción exige rol `ADMIN` y el guard local existente, que requiere `APP_ENV=local` o `test`, `DB_NAME=erp_local`, un host de base local y `MOCK_AUTH_ENABLED=true`. El flag habilita la ruta de integración local y el JWT sigue siendo obligatorio. La autenticación entre servicios queda pendiente de la identidad ERP.
+CRM se autentica con su `X-Api-Key`. El modo simulado de desarrollo y pruebas admite el JWT de un usuario `ADMIN` en un entorno expresamente habilitado. [Configuración de autenticación](AUTENTICACION_SERVICIOS_ERP.md)
 
 | HTTP | Resultado |
 | --- | --- |
 | `201` | Notificación creada. Devuelve `id_evento` y `resultado` con `id_seguimiento_crm` y `fecha_recepcion`. |
 | `200` | Reenvío equivalente. Devuelve el resultado del seguimiento original. |
 | `400` | `FORMATO_INVALIDO` por JSON, campos o valores ajenos al contrato. |
-| `401` | `NO_AUTENTICADO` por JWT ausente o inválido. |
-| `403` | `NO_AUTORIZADO` por rol insuficiente o entorno no habilitado. |
+| `401` | `NO_AUTENTICADO` por credencial ausente o inválida. |
+| `403` | `NO_AUTORIZADO` por un servicio ajeno a CRM o por el modo simulado sin permisos. |
 | `409` | `ID_EVENTO_REUTILIZADO` o `ID_SEGUIMIENTO_CRM_REUTILIZADO` por contenido incompatible. |
 | `413` / `415` | Cuerpo demasiado grande o tipo de contenido no admitido. |
 | `503` | `INBOX_NO_DISPONIBLE` o `CRM_NO_DISPONIBLE` si falta una migración. |

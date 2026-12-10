@@ -1,23 +1,24 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req, Res, UnsupportedMediaTypeException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req, Res, UnsupportedMediaTypeException } from '@nestjs/common';
 import { Role } from '../../../auth/roles.enum';
 import { Roles } from '../../../auth/roles.decorator';
 import { JSON_UTF8, RUTA_RECEPCION_CRM } from '../eventos/eventos-http';
-import { EventosLocalGuard } from '../eventos/eventos-local.guard';
+import { exigirPermisoServicio, RecepcionServicio, type SolicitudRecepcion } from '../eventos/recepcion-servicio.guard';
 import { IdFinanzasPipe } from '../finanzas-v2.controller';
 import { adaptarEventoCrm } from './crm.dto';
 import { SeguimientosCrmService } from './crm.service';
 
 @Controller(RUTA_RECEPCION_CRM)
-@Roles(Role.ADMIN)
-@UseGuards(EventosLocalGuard)
+@RecepcionServicio('crm')
 export class IntegracionCrmController {
   constructor(private readonly crm: SeguimientosCrmService) {}
 
   @Post()
   async recibir(@Headers('content-type') contenido: string | undefined, @Body() cuerpo: unknown,
+    @Req() solicitud: SolicitudRecepcion,
     @Res({ passthrough: true }) respuesta: { status(code: number): unknown }) {
     if (!JSON_UTF8.test(contenido?.trim() ?? '')) throw new UnsupportedMediaTypeException();
     const evento = adaptarEventoCrm(cuerpo);
+    exigirPermisoServicio(evento, solicitud.emisorEvento);
     const { creado, datos } = await this.crm.recibir(evento);
     respuesta.status(creado ? 201 : 200);
     return { id_evento: evento.id_evento, resultado: datos };

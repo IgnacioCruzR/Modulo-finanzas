@@ -16,6 +16,7 @@ import { IntegracionEcommerceController } from './ecommerce/integracion-ecommerc
 import { IntegracionEcommerceService } from './ecommerce/integracion-ecommerce.service';
 import { EventosController } from './eventos/eventos.controller';
 import { EventosLocalGuard } from './eventos/eventos-local.guard';
+import { RecepcionServicioGuard } from './eventos/recepcion-servicio.guard';
 import { ErroresRecepcionEventosFilter } from './eventos/eventos-http';
 import { EventosService } from './eventos/eventos.service';
 import { EventoInboxService } from './eventos/evento-inbox.service';
@@ -37,7 +38,7 @@ import { IntegracionRrhhController } from './rrhh/rrhh.controller';
   providers: [
     FinanzasV2Service, IdFinanzasPipe, IntegracionExternaService, IntegracionComprasService, OutboxService, EventosLocalGuard,
     IntegracionEcommerceService, EventosService, EventoInboxService, EventosDistribuidorService, IdempotenciaService,
-    RrhhClient, IntegracionRrhhService, SeguimientosCrmService,
+    RrhhClient, IntegracionRrhhService, SeguimientosCrmService, RecepcionServicioGuard,
     { provide: PROCESADOR_EVENTOS_ERP, useExisting: EventosDistribuidorService },
     { provide: ADAPTADORES_REFERENCIAS, inject: [ConfigService], useFactory: crearAdaptadoresReferencias },
     { provide: APP_FILTER, useClass: ErroresRecepcionEventosFilter },

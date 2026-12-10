@@ -16,6 +16,7 @@ import { FinanzasV2Service } from '../finanzas-v2.service';
 import { EventoInboxService } from './evento-inbox.service';
 import { EventosLocalGuard } from './eventos-local.guard';
 import type { ContextoEmisorEvento, ProcesadorEventosErp, SobreEventoEntrante } from './eventos-receptor.port';
+import { exigirPermisoServicio } from './recepcion-servicio.guard';
 
 type Manejador = (evento: SobreEventoEntrante) => Promise<Resultado<unknown>>;
 
@@ -50,10 +51,10 @@ export class EventosDistribuidorService implements ProcesadorEventosErp {
   ) {}
 
   async procesar(evento: SobreEventoEntrante, emisor: ContextoEmisorEvento) {
-    const autorizado = emisor.modo === 'local' ? this.guardLocal.habilitado : emisor.fuentes.includes(evento.fuente);
-    if (!autorizado) throw new ForbiddenException({
+    if (emisor.modo === 'local' && !this.guardLocal.habilitado) throw new ForbiddenException({
       statusCode: 403, codigo: 'FUENTE_NO_AUTORIZADA', message: 'El contexto del emisor no autoriza esta fuente.',
     });
+    exigirPermisoServicio(evento, emisor);
 
     const clave = `${evento.fuente}/${evento.tipo}/${evento.version}`;
     const manejar = this.manejadores.get(clave);
