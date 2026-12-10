@@ -36,6 +36,7 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
   readonly esperaBaseMs: number;
   private readonly esperaMaxMs = 3_600_000;
   private readonly secreto?: string;
+  private readonly tokenPostventa: string;
   private readonly destinos: Partial<Record<Destinatario, URL>> = {};
 
   constructor(private readonly db: DataSource, private readonly config: ConfigService,private readonly rrhh:RrhhClient) {
@@ -45,10 +46,21 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
     this.timeoutMs = entero(config.get('OUTBOX_TIMEOUT_MS'), 5000, 1, 30_000);
     this.esperaBaseMs = entero(config.get('OUTBOX_ESPERA_BASE_MS'), 5000, 100, this.esperaMaxMs);
     this.secreto = config.get<string>('OUTBOX_SECRETO') || undefined;
+    this.tokenPostventa = config.get<string>('FINANCE_CALLBACK_TOKEN') ?? '';
     for (const destino of ['compras', 'ventas', 'postventa', 'rrhh'] as const) {
       const valor = config.get<string>(`OUTBOX_${destino.toUpperCase()}_URL`);
       const url = urlWebhookValida(valor);
       if (valor && !url) this.logger.error(`OUTBOX_${destino.toUpperCase()}_URL inválida: se ignora.`);
+      if (destino === 'postventa' && url) {
+        if (!RUTA_RESOLUCION_POSTVENTA.test(url.pathname)) {
+          this.logger.error('OUTBOX_POSTVENTA_URL debe usar la ruta de resolución con {id_reembolso}.');
+          continue;
+        }
+        if (!this.tokenPostventa.trim()) {
+          this.logger.warn('Callback de Postventa deshabilitado por falta de FINANCE_CALLBACK_TOKEN.');
+          continue;
+        }
+      }
       if (url) this.destinos[destino] = url;
     }
     // El contrato REST de Compras consulta resultados; no tiene receptor de eventos.
@@ -70,7 +82,7 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
     if (this.config.get('OUTBOX_PUBLICADOR_ENABLED') !== 'true') return 'deshabilitado';
     if (Object.keys(this.destinos).length === 0) return 'sin-destinos';
     // Fuera del entorno local, el receptor debe poder verificar la firma.
-    const requiereFirma=Object.keys(this.destinos).some(d=>d!=='rrhh'||!this.rrhhNativo);
+    const requiereFirma = Object.keys(this.destinos).some(d => d !== 'postventa' && (d !== 'rrhh' || !this.rrhhNativo));
     if (requiereFirma && !this.secreto && !esEntornoLocal(this.config)) return 'falta-secreto';
     return 'activo';
   }
@@ -169,7 +181,8 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
   private async entregar(fila: FilaReservada): Promise<keyof ResumenPublicacion | null> {
     const destino = this.destinos[fila.destinatario as Destinatario]!;
     const notificacion = construirNotificacion(fila);
-    const entrega = fila.destinatario === 'postventa' && this.resolucionPostventa
+    const esPostventa = fila.destinatario === 'postventa';
+    const entrega = esPostventa
       ? construirResolucionPostventa(destino, notificacion)
       : { url: destino, datos: notificacion };
 
@@ -187,9 +200,13 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
         const cabeceras: Record<string, string> = {
           'Content-Type': 'application/json',
           'Idempotency-Key': notificacion.id_evento,
-          'X-Finanzas-Evento': notificacion.tipo,
         };
-        if (this.secreto) cabeceras['X-Finanzas-Firma'] = firmarCuerpo(cuerpo, this.secreto);
+        if (esPostventa) {
+          cabeceras.FINANCE_CALLBACK_TOKEN = this.tokenPostventa;
+        } else {
+          cabeceras['X-Finanzas-Evento'] = notificacion.tipo;
+          if (this.secreto) cabeceras['X-Finanzas-Firma'] = firmarCuerpo(cuerpo, this.secreto);
+        }
         const r = await fetch(entrega.url, { method: 'POST', headers: cabeceras, body: cuerpo, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });
         void r.body?.cancel().catch(() => undefined);
         clase = clasificarRespuesta(r.status);

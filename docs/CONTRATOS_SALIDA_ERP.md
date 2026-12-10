@@ -24,7 +24,7 @@ El catálogo identifica los eventos que persiste el Outbox y el canal acordado p
 | Movimiento | `movimiento.id_mov_fin`, `tipo_flujo` y `fecha_movimiento` al ejecutar | Disponible en el sobre de Finanzas | `financialMovementId` al ejecutar |
 | Motivo de rechazo | `autorizacion.observacion`. E-Commerce también entrega `cobro.motivo_rechazo` cuando proviene de esa integración. | `detalle` al rechazar | `rejectionReason` al rechazar |
 
-El callback de Postventa mantiene los tres campos acordados. El importe, la moneda, la fecha y el movimiento se conservan en `GET /api/finanzas/eventos?destinatario=postventa`. El sobre y las consultas REST de Finanzas conservan los identificadores `BIGINT` y los importes `NUMERIC` como cadenas. El receptor nativo de RRHH conserva sus campos numéricos `payrollId` y `paidAmount`. [Contrato común](../back/Finanzas/v2/contratos/integracion-compras.contrato.ts) · [Contrato nativo de RRHH](../back/Finanzas/v2/contratos/integracion-rrhh.contrato.ts)
+El callback de Postventa usa `FINANCE_CALLBACK_TOKEN` y conserva sus tres campos. El importe, la moneda, la fecha y el movimiento se consultan en `GET /api/finanzas/eventos?destinatario=postventa`. El sobre y las consultas REST de Finanzas conservan los identificadores `BIGINT` y los importes `NUMERIC` como cadenas. El receptor nativo de RRHH conserva sus campos numéricos `payrollId` y `paidAmount`. [Contrato de Postventa](CONTRATO_INTEGRACION_POSTVENTA.md#notificación-de-la-resolución) · [Contrato común](../back/Finanzas/v2/contratos/integracion-compras.contrato.ts) · [Contrato nativo de RRHH](../back/Finanzas/v2/contratos/integracion-rrhh.contrato.ts)
 
 ## Ejecución financiera y confirmación bancaria
 

@@ -3,6 +3,8 @@ import type { MetodoPago, NotificacionPago, ResultadoPago } from './integracion-
 
 export const TIPO_EVENTO_REEMBOLSO = 'reembolso.solicitado' as const;
 export const VERSION_EVENTO_REEMBOLSO = 1 as const;
+export const ESTADO_PENDIENTE_POSTVENTA = 'Pendiente';
+export const PATRON_MONTO_POSTVENTA = /^[1-9]\d{0,12}(?:\.00)?$/;
 
 /** Finanzas registra la solicitud como pendiente de validación comercial. */
 export interface ReembolsoSolicitadoDatos {
@@ -15,16 +17,14 @@ export interface ReembolsoSolicitadoDatos {
   descripcion?: string;
 }
 
-/** GET {INTEGRATION_REEMBOLSO_URL}/{id_reembolso} con el Bearer vigente de RRHH. */
+/** Detalle normalizado de GET {INTEGRATION_REEMBOLSO_URL}/{id_reembolso}. */
 export interface ReembolsoPostventa {
   id: string;
-  habilitada: boolean;
   id_venta: string;
   id_pedido: string;
-  id_pago: string;
   monto: number;
   moneda: 'CLP';
-  estado: string;
+  estado: typeof ESTADO_PENDIENTE_POSTVENTA;
   motivo: string;
   fecha_solicitud: string;
 }

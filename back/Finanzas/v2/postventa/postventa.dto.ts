@@ -1,4 +1,5 @@
 import { IsDateString, IsIn, IsInt, IsPositive, IsString, Matches, Max, MaxLength } from 'class-validator';
+import { ESTADO_PENDIENTE_POSTVENTA, PATRON_MONTO_POSTVENTA } from '../contratos/integracion-postventa.contrato';
 
 export class SolicitudPostventaDto {
   @IsInt() @IsPositive() @Max(Number.MAX_SAFE_INTEGER)
@@ -10,11 +11,11 @@ export class SolicitudPostventaDto {
   @IsInt() @IsPositive() @Max(Number.MAX_SAFE_INTEGER)
   id_pedido!: number;
 
-  @IsString() @Matches(/^[1-9]\d{0,12}(?:\.00)?$/, { message: 'monto debe ser un importe entero positivo en CLP.' })
+  @IsString() @Matches(PATRON_MONTO_POSTVENTA, { message: 'monto debe ser un importe entero positivo en CLP.' })
   monto!: string;
 
-  @IsIn(['Pendiente'])
-  estado!: 'Pendiente';
+  @IsIn([ESTADO_PENDIENTE_POSTVENTA])
+  estado!: typeof ESTADO_PENDIENTE_POSTVENTA;
 
   @IsString() @MaxLength(2000) @Matches(/\S/)
   motivo!: string;

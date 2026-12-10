@@ -1,7 +1,9 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { ConfigService } = require('@nestjs/config');
 const { CATALOGO_EVENTOS_ERP } = require('../dist/Finanzas/v2/contratos/eventos-erp.catalogo');
 const { construirNotificacion, construirResolucionPostventa } = require('../dist/Finanzas/v2/outbox/notificacion');
+const { OutboxService } = require('../dist/Finanzas/v2/outbox/outbox.service');
 
 const urlPostventa = new URL('http://postventa.test/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas');
 const fecha = '2026-12-08T15:00:00.000Z';
@@ -53,4 +55,14 @@ test('Postventa recibe exactamente el cuerpo acordado y solo para resoluciones c
   assert.equal(construirResolucionPostventa(urlPostventa, { ...aprobada, agregado: { ...aprobada.agregado, id: '42' } }), null);
   assert.equal(construirResolucionPostventa(urlPostventa, { ...aprobada, datos: { ...aprobada.datos, movimiento: null } }), null);
   assert.match(urlPostventa.pathname, /%7Bid_reembolso%7D/);
+});
+
+test('el destino Postventa requiere su token y la plantilla de resolución', async () => {
+  const outbox = opciones => new OutboxService({}, new ConfigService({ APP_ENV: 'production',
+    OUTBOX_PUBLICADOR_ENABLED: 'true', OUTBOX_POSTVENTA_URL: urlPostventa.href, ...opciones }), { habilitado: false });
+  const sinToken = outbox({ OUTBOX_SECRETO: 'firma-generica' });
+  assert.equal(sinToken.modoPublicador, 'sin-destinos');
+  assert.deepEqual(await sinToken.publicarPendientes(), { entregados: 0, reintentos: 0, fallidos: 0 });
+  assert.equal(outbox({ FINANCE_CALLBACK_TOKEN: 'token-qa' }).modoPublicador, 'activo');
+  assert.equal(outbox({ FINANCE_CALLBACK_TOKEN: 'token-qa', OUTBOX_POSTVENTA_URL: 'http://postventa.test/otro-webhook' }).modoPublicador, 'sin-destinos');
 });

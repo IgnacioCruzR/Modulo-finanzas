@@ -139,7 +139,7 @@ módulo también en local, manteniendo los fixtures en los demás recursos.
 
 Los contratos nativos y los puntos pendientes están en el
 [modelo y auditoría de integraciones](../../../docs/MODELO_CENTRAL.md#contratos-observados-y-pendientes).
-Los reembolsos requieren las migraciones 12 y 18. La recepción directa en `POST /api/finanzas/integracion/postventa/reembolsos` también requiere la migración 13. La jefatura consulta Postventa con su sesión vigente de RRHH al revisar y nuevamente al aprobar. [Contrato de Postventa](../../../docs/CONTRATO_INTEGRACION_POSTVENTA.md)
+Los reembolsos requieren las migraciones 12 y 18. La recepción directa en `POST /api/finanzas/integracion/postventa/reembolsos` también requiere la migración 13. Finanzas valida la sesión de jefatura en RRHH y consulta Postventa sin token al revisar y nuevamente al aprobar. [Contrato de Postventa](../../../docs/CONTRATO_INTEGRACION_POSTVENTA.md)
 Las pruebas unitarias se ejecutan con `npm run test:integraciones --prefix back`.
 
 Ver [modelo y migración](../../../docs/MODELO_CENTRAL.md).

@@ -22,26 +22,23 @@ Enviar `POST /api/finanzas/integracion/postventa/reembolsos` con `Content-Type: 
 
 ## Consulta durante la revisión y la aprobación
 
-La revisión administrativa usa `GET /api/finanzas/operaciones/:id_operacion/revision-reembolso`. Finanzas consulta `GET /api/postventa/reembolsos/:id_reembolso` con `Authorization: Bearer <JWT de RRHH>` y devuelve el detalle validado más `saldo_reembolsable`. La consulta no reserva saldo. La aprobación vuelve a consultar Postventa, aunque la revisión haya sido correcta. Ambas solicitudes verifican la jefatura vigente en RRHH. El JWT se usa en memoria durante la solicitud y se excluye de Inbox, Outbox, base de datos y logs.
+La revisión administrativa usa `GET /api/finanzas/operaciones/:id_operacion/revision-reembolso`. Finanzas consulta `GET http://postventa-api:3000/api/postventa/reembolsos/:id_reembolso` sin autenticación y devuelve el detalle normalizado, la referencia local `id_pago` y `saldo_reembolsable`. La revisión no reserva saldo. La aprobación vuelve a consultar Postventa, aunque la revisión haya sido correcta. Finanzas verifica el JWT del usuario y la jefatura vigente contra RRHH para revisar o decidir. El JWT permanece en el circuito de autenticación de Finanzas y RRHH.
 
-Postventa debe aceptar el JWT compartido HS256 para usuarios con permiso vigente, y responder `200 application/json` en este formato. En la red Docker `erp`, configura `RRHH_API_URL=http://rrhh-backend:3000`, `INTEGRATION_REEMBOLSO_ADAPTER=http-bridge` e `INTEGRATION_REEMBOLSO_URL=http://postventa-api:3000/api/postventa/reembolsos`. El adaptador agrega el ID, aplica `INTEGRATION_TIMEOUT_MS` y rechaza redirecciones. Configura las claves en el `.env` privado.
+Postventa responde `200 application/json` con este formato. Configura `INTEGRATION_REEMBOLSO_ADAPTER=http-bridge` e `INTEGRATION_REEMBOLSO_URL=http://postventa-api:3000/api/postventa/reembolsos`. El adaptador agrega el ID, aplica `INTEGRATION_TIMEOUT_MS` y rechaza redirecciones.
 
 ```json
 {
-  "id": "9001",
-  "habilitada": true,
-  "id_venta": "3001",
-  "id_pedido": "9001",
-  "id_pago": "PAY-2026-0001",
-  "monto": 25000,
-  "moneda": "CLP",
-  "estado": "aprobado",
+  "id": 9001,
+  "id_venta": 3001,
+  "id_pedido": 9001,
+  "monto": "25000.00",
+  "estado": "Pendiente",
   "motivo": "Devolución de producto",
-  "fecha_solicitud": "2026-12-08T12:00:00-03:00"
+  "fecha_solicitud": "2026-12-08T15:00:00.000Z"
 }
 ```
 
-Finanzas exige el ID solicitado, `habilitada: true`, `estado: "aprobado"` y un monto entero positivo en CLP. El monto del evento debe coincidir. `id_pago` debe identificar un cobro de E-Commerce para `id_venta` e `id_pedido`, con operación ejecutada y movimiento de ingreso por el monto original. Los identificadores de venta y pedido se comparan por separado.
+Finanzas verifica que `id` coincida con la consulta y normaliza los tres IDs de enteros JSON positivos y seguros a cadenas. Acepta un monto positivo de hasta 13 dígitos enteros con `.00` opcional y asigna CLP. Los importes fraccionarios se rechazan sin redondear. `Pendiente` es el único estado que habilita la evaluación y el importe debe coincidir con la solicitud recibida. La combinación de venta y pedido debe identificar un solo cobro local con ingreso ejecutado. Cero coincidencias bloquean por ausencia. Dos o más registros, incluso históricos, bloquean hasta conciliar el cobro original.
 
 ## Recepción y decisión financiera
 
@@ -53,7 +50,7 @@ Al aprobar, PostgreSQL bloquea el cobro original y comprueba que la solicitud se
 
 ## Notificación de la resolución
 
-El publicador arranca deshabilitado. Una vez acordada la autenticación del receptor, configura `OUTBOX_PUBLICADOR_ENABLED=true`, `OUTBOX_SECRETO` para la firma `X-Finanzas-Firma` y `OUTBOX_POSTVENTA_URL=http://postventa-api:3000/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas` en `.env.integracion`. La firma del callback y `ERP_API_KEY_POSTVENTA` son credenciales independientes de la sesión de RRHH. Conserva `{id_reembolso}` literal en la URL. [Procedimiento de prueba conjunta](CIERRE_INTEGRACION_ERP.md#procedimiento-para-la-sesión-conjunta)
+Outbox envía `POST http://postventa-api:3000/api/postventa/reembolsos/:id_reembolso/notificacion-finanzas` con `Content-Type: application/json`, `FINANCE_CALLBACK_TOKEN` e `Idempotency-Key`. El token privado se carga de `FINANCE_CALLBACK_TOKEN` en el `.env` local y es independiente de `ERP_API_KEY_POSTVENTA`. El valor de `Idempotency-Key` es el UUID del evento y se conserva en los reintentos. Sin token, el publicador omite el destino Postventa y conserva las resoluciones en Outbox.
 
 ```json
 {
@@ -65,14 +62,24 @@ El publicador arranca deshabilitado. Una vez acordada la autenticación del rece
 
 Finanzas envía `aprobado` después de registrar el egreso. `Pago confirmado` indica ese registro local. Para un rechazo envía `rechazado` y el motivo de la decisión en `detalle`. Si un registro histórico carece de motivo, el detalle es `Reembolso rechazado`. El identificador de operación usa el prefijo `FIN-` seguido del número interno. Postventa debe deduplicar los reintentos mediante la cabecera `Idempotency-Key`, que conserva su valor para cada resolución. El callback confirma la recepción con `2xx`. La consulta `GET /api/finanzas/eventos?destinatario=postventa` expone el monto, moneda, fecha y movimiento en el sobre del Outbox. [Contratos de salida ERP](CONTRATOS_SALIDA_ERP.md)
 
+## Configuración local en la red `erp`
+
+Usa `RRHH_API_URL=http://rrhh-backend:3000` y `OUTBOX_POSTVENTA_URL=http://postventa-api:3000/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas`. Conserva `{id_reembolso}` literal y guarda `FINANCE_CALLBACK_TOKEN` en `.env.integracion` privado. El publicador permanece deshabilitado por defecto. Configura `OUTBOX_PUBLICADOR_ENABLED=true` cuando el receptor real implemente este contrato.
+
+Con la red externa `erp` y Postventa disponibles, conecta la API de Finanzas a esa red con el archivo adicional de Compose. PostgreSQL y el frontend mantienen la red propia del proyecto.
+
+```powershell
+docker compose --env-file .env.integracion -f compose.yaml -f compose.erp.yaml up -d --build
+```
+
 ## Respuestas
 
 | HTTP | Códigos destacados |
 |---|---|
 | `400` | `MONTO_REEMBOLSO_INVALIDO`, `REFERENCIA_REEMBOLSO_INVALIDA` o error de formato del sobre. |
-| `401` / `403` | Sesión vencida o permisos insuficientes según RRHH o Postventa. |
+| `401` / `403` | Sesión vencida o permisos insuficientes según RRHH. |
 | `404` | `REEMBOLSO_NO_ENCONTRADO` o `PAGO_ORIGINAL_NO_ENCONTRADO`. |
-| `409` | `REEMBOLSO_NO_APROBADO`, `MONTO_REEMBOLSO_INCONSISTENTE`, `REFERENCIAS_REEMBOLSO_INCONSISTENTES`, `PAGO_ORIGINAL_NO_EJECUTADO`, `REEMBOLSO_TOTAL_NO_ADMITIDO`, `SALDO_REEMBOLSABLE_INSUFICIENTE`, `REEMBOLSO_HISTORICO_SIN_VINCULO`, `ID_REEMBOLSO_REUTILIZADO` o `ID_EVENTO_REUTILIZADO`. |
+| `409` | `REEMBOLSO_NO_PENDIENTE`, `MONTO_REEMBOLSO_INCONSISTENTE`, `REFERENCIAS_REEMBOLSO_INCONSISTENTES`, `PAGO_ORIGINAL_AMBIGUO`, `PAGO_ORIGINAL_NO_EJECUTADO`, `REEMBOLSO_TOTAL_NO_ADMITIDO`, `SALDO_REEMBOLSABLE_INSUFICIENTE`, `REEMBOLSO_HISTORICO_SIN_VINCULO`, `ID_REEMBOLSO_REUTILIZADO` o `ID_EVENTO_REUTILIZADO`. |
 | `503` | RRHH indisponible, `REEMBOLSO_NO_VERIFICABLE` por fallo de Postventa o respuesta incompatible, o `REEMBOLSO_NO_CONFIGURADO` si falta la migración 18. |
 
 ## Límites conocidos

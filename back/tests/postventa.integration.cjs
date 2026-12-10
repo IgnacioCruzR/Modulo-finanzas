@@ -27,6 +27,7 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
   await db.connect();
   const secretoJwt = randomUUID() + randomUUID();
   const apiKey = randomUUID().replaceAll('-', '');
+  const claveRrhh = randomUUID();
   const secretoCallback = randomUUID();
   const token = jwt.sign({ sub: 1, role: 'ADMIN' }, secretoJwt, { algorithm: 'HS256', expiresIn: '8h' });
   const vencido = jwt.sign({ sub: 1, role: 'ADMIN' }, secretoJwt, { algorithm: 'HS256', expiresIn: -1 });
@@ -41,7 +42,7 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
       res.end(JSON.stringify(body));
     }
     if (req.url.includes('/eligibility?')) return enviar(200, { moduleId: 'finanzas', employeeId: 1,
-      requiredRole: 'JEFE_FINANZAS', allowed: req.headers['x-module-api-key'] === apiKey });
+      requiredRole: 'JEFE_FINANZAS', allowed: req.headers['x-module-api-key'] === claveRrhh });
     if (req.url.startsWith('/auth/') || req.url === '/hr/dashboard') {
       if (!rrhhDisponible) return enviar(503);
       try { jwt.verify(req.headers.authorization?.slice(7), secretoJwt, { algorithms: ['HS256'] }); }
@@ -50,24 +51,28 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
         ? enviar(200, { account: { source: 'db', id: 1, employeeId: 1, username: 'qa', roles: jefatura ? ['JEFE_FINANZAS'] : ['OPERADOR_FINANZAS'] } })
         : enviar(200, { moduleId: 'finanzas', allowed: true });
     }
-    if (req.url === '/ventas/7007') return enviar(200, { id: '7007', habilitada: true });
+    const venta = /^\/ventas\/(7007|7008)$/.exec(req.url)?.[1];
+    if (venta) return enviar(200, { id: venta, habilitada: true });
     const [, id, callback] = /^\/api\/postventa\/reembolsos\/(\d+)(\/notificacion-finanzas)?$/.exec(req.url) ?? [];
     if (!id) return enviar(404);
     if (callback) {
+      if (req.headers.finance_callback_token !== secretoCallback || req.headers['content-type'] !== 'application/json'
+        || req.headers['x-finanzas-firma'] || req.headers['x-api-key'] || req.headers.authorization || req.headers.cookie) return enviar(401);
       let cuerpo = '';
       for await (const chunk of req) cuerpo += chunk;
-      callbacks.push({ cuerpo, clave: req.headers['idempotency-key'],
-        firma: req.headers['x-finanzas-firma'], envioSesion: Boolean(req.headers.authorization || req.headers.cookie) });
-      return enviar(callbacks.length === 1 ? 503 : 200);
+      const resolucion = await fila(`SELECT o.estado, m.tipo_flujo FROM finanzas.operacion_financiera o
+        LEFT JOIN finanzas.movimiento_financiero m USING (id_operacion) WHERE o.id_reembolso=$1`, [id]);
+      callbacks.push({ id, cuerpo, clave: req.headers['idempotency-key'], resolucion });
+      return callbacks.length === 1 ? res.destroy() : enviar(200);
     }
     consultas.set(id, (consultas.get(id) ?? 0) + 1);
-    if (req.headers.authorization !== 'Bearer ' + token || req.headers['x-api-key']) return enviar(401);
+    if (req.headers.authorization || req.headers.cookie || req.headers['x-api-key'] || req.headers.finance_callback_token) return enviar(401);
     const detalle = respuestas.get(id);
     if (!detalle) return enviar(404);
     const { status = 200, cortarConexion, ...campos } = detalle;
     if (cortarConexion) return req.destroy();
-    return enviar(status, { id, habilitada: true, id_venta: '7007', id_pedido: '97007', id_pago: 'QA-POSTVENTA-7007',
-      motivo: 'Devolución', moneda: 'CLP', estado: 'aprobado', fecha_solicitud: fecha, ...campos });
+    return enviar(status, { id: Number(id), id_venta: 7007, id_pedido: 97007,
+      motivo: 'Devolución', estado: 'Pendiente', fecha_solicitud: fecha, ...campos });
   });
   await new Promise(resolve => servidor.listen(0, '127.0.0.1', resolve));
   let app;
@@ -80,19 +85,19 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
   const origen = 'http://127.0.0.1:' + servidor.address().port;
   Object.assign(process.env, {
     DB_SSL: 'false', DB_SCHEMA: 'finanzas', APP_ENV: 'production', MOCK_AUTH_ENABLED: 'false',
-    INTEGRATION_MODE: 'http', RRHH_API_URL: origen, RRHH_MODULE_API_KEY: apiKey, JWT_SECRET: secretoJwt,
+    INTEGRATION_MODE: 'http', RRHH_API_URL: origen, RRHH_MODULE_API_KEY: claveRrhh, JWT_SECRET: secretoJwt,
     ERP_API_KEY_POSTVENTA: apiKey, ECOMMERCE_AUTORIZADOR_ID: '1', FINANZAS_TEST_TOKEN: token,
     INTEGRATION_REEMBOLSO_ADAPTER: 'http-bridge', INTEGRATION_REEMBOLSO_URL: origen + '/api/postventa/reembolsos',
     INTEGRATION_VENTA_ADAPTER: 'http-bridge', INTEGRATION_VENTA_URL: origen + '/ventas',
     RRHH_ENABLED: 'false', RRHH_SYNC_ENABLED: 'false', RRHH_RESULTADOS_ENABLED: 'false', COMPRAS_REST_ENABLED: 'false',
     OUTBOX_PUBLICADOR_ENABLED: 'true', OUTBOX_VENTAS_URL: '', OUTBOX_COMPRAS_URL: '', OUTBOX_RRHH_URL: '',
     OUTBOX_INTERVALO_MS: '500', OUTBOX_ESPERA_BASE_MS: '100',
-    OUTBOX_POSTVENTA_URL: origen + '/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas', OUTBOX_SECRETO: secretoCallback,
+    OUTBOX_POSTVENTA_URL: origen + '/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas',
+    FINANCE_CALLBACK_TOKEN: secretoCallback, OUTBOX_SECRETO: '', OUTBOX_MAX_INTENTOS: '3',
   });
   const { ValidationPipe } = require('@nestjs/common');
   const { NestFactory } = require('@nestjs/core');
   const { AppModule } = require('../dist/app.module');
-  const { firmarCuerpo } = require('../dist/Finanzas/v2/outbox/notificacion');
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   await app.listen(0, '127.0.0.1');
@@ -114,6 +119,7 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
   const plano = '/integracion/postventa/reembolsos';
   const revision = (id, auth) => req('/operaciones/' + id + '/revision-reembolso', undefined, auth);
   const aprobar = (id, auth) => req('/operaciones/' + id + '/decision', { decision: 'aprobada', metodo_pago: 'transferencia' }, auth);
+  const rechazar = (id, auth) => req('/operaciones/' + id + '/decision', { decision: 'rechazada', observacion: 'Documentación incompleta' }, auth);
   const vinculo = id => fila('SELECT estado,id_cobro_origen FROM finanzas.operacion_financiera WHERE id_operacion=$1', [id]);
   await prepararPagoPostventa(base, 7007);
 
@@ -143,6 +149,7 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
     const antes = await estado();
     await esperar(revision(op.id_operacion, bearer(vencido)), 401);
     await esperar(aprobar(op.id_operacion, bearer(vencido)), 401);
+    await esperar(rechazar(op.id_operacion, bearer(vencido)), 401);
     jefatura = false;
     await esperar(revision(op.id_operacion), 403);
     await esperar(aprobar(op.id_operacion), 403);
@@ -160,34 +167,64 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
     const op = await esperar(req(plano, datos), 201);
     assert.equal((await esperar(req(plano, datos), 200)).id_operacion, op.id_operacion);
     await esperar(req(plano, { ...datos, id_pedido: 98000 }), 409, 'ID_REEMBOLSO_REUTILIZADO');
-    respuestas.set('9301', { monto: 1000 });
-    assert.equal((await esperar(revision(op.id_operacion), 200)).saldo_reembolsable, '100000.00');
+    respuestas.set('9301', { monto: '1000.00' });
+    const revisada = await esperar(revision(op.id_operacion), 200);
+    assert.deepEqual(revisada, { id: '9301', id_venta: '7007', id_pedido: '97007', monto: 1000, moneda: 'CLP',
+      estado: 'Pendiente', motivo: 'Devolución', fecha_solicitud: fecha, id_pago: 'QA-POSTVENTA-7007', saldo_reembolsable: '100000.00' });
     for (const [cambio, status, codigo] of [
       [{ status: 503 }, 503, 'REEMBOLSO_NO_VERIFICABLE'],
       [{ cortarConexion: true }, 503, 'REEMBOLSO_NO_VERIFICABLE'],
-      [{ status: 401 }, 401], [{ status: 403 }, 403],
-      [{ monto: 1001 }, 409, 'MONTO_REEMBOLSO_INCONSISTENTE'],
-      [{ moneda: 'USD' }, 503, 'REEMBOLSO_NO_VERIFICABLE'],
-      [{ habilitada: false }, 409, 'REEMBOLSO_NO_APROBADO'],
-      [{ estado: 'pendiente' }, 409, 'REEMBOLSO_NO_APROBADO'],
-      [{ id_pago: 'NO-EXISTE' }, 404, 'PAGO_ORIGINAL_NO_ENCONTRADO'],
-      [{ id_pedido: '98000' }, 409, 'REFERENCIAS_REEMBOLSO_INCONSISTENTES'],
+      [{ status: 401 }, 503, 'REEMBOLSO_NO_VERIFICABLE'],
+      [{ status: 404 }, 404, 'REEMBOLSO_NO_ENCONTRADO'],
+      [{ monto: '1001.00' }, 409, 'MONTO_REEMBOLSO_INCONSISTENTE'],
+      [{ monto: '1000.01' }, 503, 'REEMBOLSO_NO_VERIFICABLE'],
+      [{ monto: '1000.00000000000001' }, 503, 'REEMBOLSO_NO_VERIFICABLE'],
+      [{ id_venta: Number.MAX_SAFE_INTEGER + 1 }, 503, 'REEMBOLSO_NO_VERIFICABLE'],
+      [{ id: 9302 }, 503, 'REEMBOLSO_NO_VERIFICABLE'],
+      [{ estado: 'Aprobado' }, 409, 'REEMBOLSO_NO_PENDIENTE'],
+      [{ estado: 'Rechazado' }, 409, 'REEMBOLSO_NO_PENDIENTE'],
+      [{ id_pedido: 98000 }, 409, 'REFERENCIAS_REEMBOLSO_INCONSISTENTES'],
     ]) {
-      respuestas.set('9301', { monto: 1000, ...cambio });
+      respuestas.set('9301', { monto: '1000.00', ...cambio });
       await esperar(aprobar(op.id_operacion), status, codigo);
       assert.deepEqual(await vinculo(op.id_operacion), { estado: 'pendiente', id_cobro_origen: null });
       assert.deepEqual(await estado(), antes);
     }
-    respuestas.set('9301', { monto: 1000 });
+    assert.equal(callbacks.length, 0);
+    respuestas.set('9301', { monto: '1000.00' });
     const ejecutada = await esperar(aprobar(op.id_operacion), 200);
     assert.equal(ejecutada.movimiento.monto, '1000.00');
     assert.equal((await esperar(req(plano, datos), 200)).estado, 'ejecutada');
-    for (let i = 0; i < 30 && callbacks.length < 2; i++) await delay(150);
+    let publicado;
+    for (let i = 0; i < 30; i++) {
+      publicado = await fila("SELECT id_evento, intentos, estado FROM finanzas.evento_outbox WHERE agregado_id=$1 AND tipo_evento='pago.ejecutado'", [op.id_operacion]);
+      if (publicado?.estado === 'publicado') break;
+      await delay(150);
+    }
     assert.equal(callbacks.length, 2);
-    assert.ok(callbacks[0].clave);
+    assert.deepEqual(publicado, { id_evento: callbacks[0].clave, intentos: 2, estado: 'publicado' });
     assert.deepEqual(callbacks[0], callbacks[1]);
-    assert.equal(callbacks[0].envioSesion, false);
-    assert.equal(callbacks[0].firma, firmarCuerpo(callbacks[0].cuerpo, secretoCallback));
+    assert.deepEqual(callbacks[0].resolucion, { estado: 'ejecutada', tipo_flujo: 'egreso' });
+    assert.deepEqual(JSON.parse(callbacks[0].cuerpo), { estado: 'aprobado', id_operacion_finanzas: 'FIN-' + op.id_operacion, detalle: 'Pago confirmado' });
+  });
+
+  await t.test('venta y pedido deben identificar un solo cobro confirmado', async () => {
+    const op = (await esperar(recibir(evento(9207, 1000)), 201)).resultado;
+    respuestas.set('9207', { monto: '1000.00', id_venta: 7008, id_pedido: 97008 });
+    const antes = await estado();
+    await esperar(revision(op.id_operacion), 404, 'PAGO_ORIGINAL_NO_ENCONTRADO');
+    await esperar(aprobar(op.id_operacion), 404, 'PAGO_ORIGINAL_NO_ENCONTRADO');
+    assert.deepEqual(await estado(), antes);
+
+    const primerCobro = await prepararPagoPostventa(base, 7008, 'transferencia');
+    await esperar(revision(op.id_operacion), 409, 'PAGO_ORIGINAL_NO_EJECUTADO');
+    await esperar(rechazar(primerCobro.id_operacion), 200);
+    await prepararPagoPostventa(base, 7008, 'tarjeta', 'QA-POSTVENTA-7008-REINTENTO');
+    const conHistorial = await estado();
+    await esperar(revision(op.id_operacion), 409, 'PAGO_ORIGINAL_AMBIGUO');
+    await esperar(aprobar(op.id_operacion), 409, 'PAGO_ORIGINAL_AMBIGUO');
+    assert.deepEqual(await vinculo(op.id_operacion), { estado: 'pendiente', id_cobro_origen: null });
+    assert.deepEqual(await estado(), conHistorial);
   });
 
   await t.test('fallo al confirmar Inbox revierte la recepción, solicitud y Outbox', async () => {
@@ -203,18 +240,25 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
       await db.query('DROP TRIGGER qa_fallar_reembolso ON finanzas.evento_inbox; DROP FUNCTION finanzas.qa_fallar_reembolso()');
     }
     const op = (await esperar(recibir(e), 201)).resultado;
-    const rechazada = await esperar(req('/operaciones/' + op.id_operacion + '/decision',
-      { decision: 'rechazada', observacion: 'Documentación incompleta' }), 200);
+    const antes = await estado();
+    const rechazada = await esperar(rechazar(op.id_operacion), 200);
     assert.equal(rechazada.movimiento, null);
     assert.deepEqual(await vinculo(op.id_operacion), { estado: 'rechazada', id_cobro_origen: null });
+    assert.deepEqual(await estado(), { ...antes, autorizaciones: antes.autorizaciones + 1 });
+    for (let i = 0; i < 30 && !callbacks.some(c => c.id === '9211'); i++) await delay(150);
+    const callback = callbacks.find(c => c.id === '9211');
+    assert.ok(callback);
+    assert.deepEqual(callback.resolucion, { estado: 'rechazada', tipo_flujo: null });
+    assert.deepEqual(JSON.parse(callback.cuerpo), { estado: 'rechazado', id_operacion_finanzas: 'FIN-' + op.id_operacion,
+      detalle: 'Documentación incompleta' });
   });
 
   await t.test('autorizaciones concurrentes descuentan el saldo solo durante la ejecución', async () => {
     const antes = await estado();
     const a = (await esperar(recibir(evento(9204, 50000)), 201)).resultado;
     const b = (await esperar(recibir(evento(9205, 50000)), 201)).resultado;
-    respuestas.set('9204', { monto: 50000 });
-    respuestas.set('9205', { monto: 50000 });
+    respuestas.set('9204', { monto: '50000.00' });
+    respuestas.set('9205', { monto: '50000.00' });
     for (const op of [a, b]) {
       const detalle = await esperar(revision(op.id_operacion), 200);
       assert.equal(detalle.saldo_reembolsable, '99000.00');
@@ -226,7 +270,7 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
       autorizaciones: antes.autorizaciones + 1, movimientos: antes.movimientos + 1 });
     const guardado = await fila("SELECT count(*)::int AS n FROM (SELECT contenido FROM finanzas.evento_recibido "
       + "UNION ALL SELECT resultado FROM finanzas.procesamiento_externo UNION ALL SELECT payload FROM finanzas.evento_outbox) eventos "
-      + "WHERE contenido::text LIKE '%' || $1 || '%'", [token]);
+      + "WHERE position($1 in contenido::text) > 0 OR position($2 in contenido::text) > 0", [token, secretoCallback]);
     assert.equal(guardado.n, 0);
   });
 });

@@ -33,20 +33,20 @@ export class IntegracionExternaService {
     }
   }
 
-  async obtenerReembolso(id: string | number, token: string): Promise<ReembolsoPostventa> {
+  async obtenerReembolso(id: string | number): Promise<ReembolsoPostventa> {
     const valor = this.normalizarId(id);
     const adaptador = this.adaptadores.reembolso;
     try {
       if (!adaptador.consultarDetalle) throw new ServiceUnavailableException();
-      const resultado = await adaptador.consultarDetalle(valor, token);
+      const resultado = await adaptador.consultarDetalle(valor);
       if (resultado === 'invalida') throw new HttpException({
         statusCode: 400, codigo: 'REFERENCIA_REEMBOLSO_INVALIDA', message: 'Postventa rechazó la referencia del reembolso.',
       }, 400);
       if (resultado === 'inexistente') throw new HttpException({
         statusCode: 404, codigo: 'REEMBOLSO_NO_ENCONTRADO', message: 'La solicitud no existe en Postventa.',
       }, 404);
-      if (resultado === 'no_habilitada' || resultado.estado !== 'aprobado') throw new ConflictException({
-        statusCode: 409, codigo: 'REEMBOLSO_NO_APROBADO', message: 'La solicitud debe estar habilitada y aprobada por Postventa.',
+      if (resultado === 'no_habilitada') throw new ConflictException({
+        statusCode: 409, codigo: 'REEMBOLSO_NO_PENDIENTE', message: 'La solicitud debe estar Pendiente en Postventa.',
       });
       return resultado;
     } catch (error) {

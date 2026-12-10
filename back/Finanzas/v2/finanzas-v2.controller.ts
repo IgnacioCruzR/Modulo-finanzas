@@ -3,15 +3,13 @@ import { CrearCuentaCobrarDto, CrearCuentaPagarDto, CrearOperacionDto, DecisionO
 import { FinanzasV2Service } from './finanzas-v2.service';
 import { Public } from '../../auth/public.decorator';
 import { Role } from '../../auth/roles.enum';
-import { ExtractJwt } from 'passport-jwt';
 import { Roles } from '../../auth/roles.decorator';
 import { IntegracionComprasService } from './compras/integracion-compras.service';
 import { OutboxService } from './outbox/outbox.service';
 import { IntegracionEcommerceService } from './ecommerce/integracion-ecommerce.service';
 import { IdempotenciaService } from './idempotencia/idempotencia.service';
 import { SolicitudPostventaDto } from './postventa/postventa.dto';
-type SolicitudFinanzas = { user: { id: number; origen?: 'rrhh' }; headers: { authorization?: string } };
-const tokenDeRrhh = (req: SolicitudFinanzas) => req.user.origen === 'rrhh' ? ExtractJwt.fromAuthHeaderAsBearerToken()(req) : null;
+type SolicitudFinanzas = { user: { id: number; origen?: 'rrhh' } };
 @Injectable()
 export class IdFinanzasPipe implements PipeTransform<string, string> {
   transform(value: string) {
@@ -74,7 +72,7 @@ export class FinanzasV2Controller {
   @Get('operaciones/:id/revision-reembolso')
   @Header('Cache-Control', 'no-store')
   revisarReembolso(@Param('id', IdFinanzasPipe) id: string, @Req() req: SolicitudFinanzas) {
-    return this.service.revisarReembolso(id, tokenDeRrhh(req));
+    return this.service.revisarReembolso(id, req.user.origen === 'rrhh');
   }
   @Roles(Role.ADMIN, Role.CAJERO)
   @Post('operaciones')
@@ -93,7 +91,7 @@ export class FinanzasV2Controller {
   @Roles(Role.ADMIN)
   @Post('operaciones/:id/decision') @HttpCode(200)
   decidir(@Param('id', IdFinanzasPipe) id: string, @Body() d: DecisionOperacionDto, @Req() req: SolicitudFinanzas) {
-    return this.service.decidirOperacion(id, d, req.user.id, req.user.origen === 'rrhh', tokenDeRrhh(req));
+    return this.service.decidirOperacion(id, d, req.user.id, req.user.origen === 'rrhh');
   }
   @Roles(Role.ADMIN, Role.CAJERO)
   @Get('caja/saldo') saldo() { return this.service.saldo(); }
