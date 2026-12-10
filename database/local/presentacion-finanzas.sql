@@ -1,3 +1,4 @@
+\set ON_ERROR_STOP on
 \ir /sql/finanzas/01_schema.sql
 \ir /sql/finanzas/02_operaciones.sql
 \ir /sql/finanzas/04_cuotas.sql
@@ -10,4 +11,3 @@
 \ir /sql/finanzas/13_idempotencia.sql
 \ir /sql/finanzas/14_integracion_rrhh.sql
 \ir /sql/finanzas/15_seguimientos_crm.sql
-\ir /sql/finanzas/07_seeders.sql

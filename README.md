@@ -23,15 +23,11 @@ La migración incremental 08 agrega tres tablas de integración: `factura_provee
 
 ## Docker
 
-Desde la raíz, ejecuta el script para levantar la API, el frontend y PostgreSQL local de Finanzas. RRHH se inicia desde su propio repositorio. [Configuración local](database/local/USO_LOCAL.md#presentación-con-rrhh)
-
-```powershell
-.\scripts\Iniciar-Presentacion.ps1
-```
-
-Frontend en `http://localhost:5179` y API en `http://localhost:5179/api/finanzas`.
-
-La API usa JWT y roles de usuario. El receptor común de eventos y los fixtures se habilitan en el entorno local autorizado.
+El [procedimiento de inicio y detención](database/local/USO_LOCAL.md#integración-local-en-un-mismo-pc)
+levanta la API, el frontend y PostgreSQL propio de Finanzas con Docker Compose.
+El perfil integrado usa `.env.integracion`, admite la sesión de RRHH y expone
+el frontend y la API en el mismo puerto local, `5179` por defecto.
+El perfil de desarrollo carga los datos de demostración en un volumen separado.
 El dashboard y la gestión de caja consultan los movimientos registrados en PostgreSQL. Reportes y configuración presentan datos de demostración.
 
 ## Pruebas

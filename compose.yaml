@@ -1,18 +1,25 @@
-name: lesgo-presentacion
+name: lesgo-finanzas-integracion
 
 services:
   postgres:
     image: postgres:17
     environment:
-      POSTGRES_DB: erp_local
-      POSTGRES_USER: finanzas
-      POSTGRES_PASSWORD: ${PRESENTACION_DB_PASSWORD:?Ejecuta scripts/Iniciar-Presentacion.ps1}
+      POSTGRES_DB: ${FINANZAS_DB_NAME:-erp_local}
+      POSTGRES_USER: ${FINANZAS_DB_USER:-finanzas}
+      POSTGRES_PASSWORD: ${FINANZAS_DB_PASSWORD:-${PRESENTACION_DB_PASSWORD:-}}
     volumes:
       - finanzas-db:/var/lib/postgresql/data
       - ./database/local/sql:/sql/finanzas:ro
       - ./database/local/presentacion-finanzas.sql:/docker-entrypoint-initdb.d/01-finanzas.sql:ro
     healthcheck:
-      test: [CMD, pg_isready, -h, 127.0.0.1, -U, finanzas, -d, erp_local]
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$$POSTGRES_PASSWORD" psql -XAtq -h 127.0.0.1
+          -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -c
+          "SELECT to_regclass('finanzas.evento_recibido') IS NOT NULL
+          AND to_regclass('finanzas.remuneracion_rrhh') IS NOT NULL
+          AND to_regclass('finanzas.seguimiento_crm_lectura') IS NOT NULL" | grep -qx t
       interval: 3s
       timeout: 3s
       retries: 30
@@ -22,20 +29,22 @@ services:
     environment:
       API_HOST: 0.0.0.0
       PORT: 3000
-      APP_ENV: local
+      APP_ENV: production
       DB_HOST: postgres
-      DB_NAME: erp_local
-      DB_USER: finanzas
-      DB_PASSWORD: ${PRESENTACION_DB_PASSWORD}
+      DB_PORT: 5432
+      DB_NAME: ${FINANZAS_DB_NAME:-erp_local}
+      DB_USER: ${FINANZAS_DB_USER:-finanzas}
+      DB_PASSWORD: ${FINANZAS_DB_PASSWORD:-${PRESENTACION_DB_PASSWORD:-}}
       DB_SSL: 'false'
       RRHH_API_URL: ${RRHH_API_URL:-http://host.docker.internal:3002}
       RRHH_MODULE_API_KEY: ${RRHH_MODULE_API_KEY:-}
-      MOCK_AUTH_ENABLED: ${MOCK_AUTH_ENABLED:-false}
+      MOCK_AUTH_ENABLED: 'false'
       ERP_API_KEY_COMPRAS: ${ERP_API_KEY_COMPRAS:-}
       ERP_API_KEY_ECOMMERCE: ${ERP_API_KEY_ECOMMERCE:-}
       ERP_API_KEY_POSTVENTA: ${ERP_API_KEY_POSTVENTA:-}
       ERP_API_KEY_CRM: ${ERP_API_KEY_CRM:-}
-      INTEGRATION_MODE: ${INTEGRATION_MODE:-local-fixtures}
+      INTEGRATION_MODE: http
+      JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
       INTEGRATION_TIMEOUT_MS: ${INTEGRATION_TIMEOUT_MS:-5000}
       INTEGRATION_VENTA_ADAPTER: ${INTEGRATION_VENTA_ADAPTER:-}
@@ -46,15 +55,14 @@ services:
       INTEGRATION_ORDEN_COMPRA_URL: ${INTEGRATION_ORDEN_COMPRA_URL:-}
       INTEGRATION_REEMBOLSO_URL: ${INTEGRATION_REEMBOLSO_URL:-}
       INTEGRATION_USUARIO_URL: ${INTEGRATION_USUARIO_URL:-}
-      OUTBOX_PUBLICADOR_ENABLED: ${OUTBOX_PUBLICADOR_ENABLED:-true}
+      OUTBOX_PUBLICADOR_ENABLED: ${OUTBOX_PUBLICADOR_ENABLED:-false}
       OUTBOX_INTERVALO_MS: ${OUTBOX_INTERVALO_MS:-5000}
       OUTBOX_LOTE: ${OUTBOX_LOTE:-20}
       OUTBOX_MAX_INTENTOS: ${OUTBOX_MAX_INTENTOS:-10}
       OUTBOX_TIMEOUT_MS: ${OUTBOX_TIMEOUT_MS:-5000}
       OUTBOX_ESPERA_BASE_MS: ${OUTBOX_ESPERA_BASE_MS:-5000}
-      OUTBOX_COMPRAS_URL: ${OUTBOX_COMPRAS_URL:-}
       OUTBOX_VENTAS_URL: ${OUTBOX_VENTAS_URL:-}
-      OUTBOX_POSTVENTA_URL: ${OUTBOX_POSTVENTA_URL:-http://host.docker.internal:${POSTVENTA_LOCAL_PORT:-5180}/api/postventa/reembolsos/%7Bid_reembolso%7D/notificacion-finanzas}
+      OUTBOX_POSTVENTA_URL: ${OUTBOX_POSTVENTA_URL:-}
       OUTBOX_SECRETO: ${OUTBOX_SECRETO:-}
       RRHH_ENABLED: ${RRHH_ENABLED:-false}
       RRHH_BASE_URL: ${RRHH_BASE_URL:-http://host.docker.internal:3002}
@@ -66,7 +74,7 @@ services:
       RRHH_SYNC_INTERVALO_MS: ${RRHH_SYNC_INTERVALO_MS:-30000}
       RRHH_RESULTADOS_ENABLED: ${RRHH_RESULTADOS_ENABLED:-false}
       OUTBOX_RRHH_URL: ${OUTBOX_RRHH_URL:-}
-      ECOMMERCE_AUTORIZADOR_ID: ${ECOMMERCE_AUTORIZADOR_ID:-1}
+      ECOMMERCE_AUTORIZADOR_ID: ${ECOMMERCE_AUTORIZADOR_ID:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -85,9 +93,9 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${PRESENTACION_FINANZAS_PORT:-5179}:80"
+      - "127.0.0.1:${FINANZAS_PORT:-${PRESENTACION_FINANZAS_PORT:-5179}}:80"
     healthcheck:
-      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1/healthz']
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1/healthz && wget -q -O /dev/null http://127.0.0.1/api/finanzas/salud']
       interval: 3s
       timeout: 3s
       retries: 30
