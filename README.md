@@ -20,6 +20,7 @@ La migración incremental 08 agrega tres tablas de integración: `factura_provee
 - [Contrato de integración con Compras](docs/CONTRATO_INTEGRACION_COMPRAS.md): facturas
   validadas, solicitudes y resultados de pago, notificaciones (Outbox) y migración 08.
 - [Arranque local](database/local/USO_LOCAL.md)
+- [Matriz, evidencia y procedimiento de pruebas conjuntas de SCRUM-89 y SCRUM-90](docs/CIERRE_INTEGRACION_ERP.md)
 
 ## Docker
 

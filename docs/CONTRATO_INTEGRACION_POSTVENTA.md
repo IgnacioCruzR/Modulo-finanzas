@@ -51,9 +51,7 @@ La reserva y la aprobación bloquean el cobro original y comprueban que la solic
 
 ## Notificación de la resolución
 
-El Compose de presentación activa el publicador y usa el puerto local `5180`, el mismo que abre el selector de LESGO para Postventa. Postventa debe publicar allí `POST /api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas`. Si el endpoint se publica en otro puerto del mismo equipo, basta con indicar `POSTVENTA_LOCAL_PORT` en `.env.presentacion`. Finanzas sustituye `{id_reembolso}` por el ID de Postventa y envía el `POST` una vez confirmada la decisión.
-
-Para una API iniciada fuera del Compose, fija `OUTBOX_PUBLICADOR_ENABLED=true` y `OUTBOX_POSTVENTA_URL=http://127.0.0.1:5180/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas`. Mantén `{id_reembolso}` literal.
+El publicador arranca deshabilitado. Una vez confirmado el receptor de Postventa, configura `OUTBOX_PUBLICADOR_ENABLED=true`, `OUTBOX_SECRETO` para la firma y `OUTBOX_POSTVENTA_URL` en `.env.integracion`. Por ejemplo, si Postventa usa el puerto `5180` del mismo PC, la URL desde Docker es `http://host.docker.internal:5180/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas`. Con la API de Finanzas iniciada directamente en el host, usa `127.0.0.1` y el puerto pactado. Conserva `{id_reembolso}` literal en la configuración. Finanzas lo sustituye por el ID de Postventa cuando envía la decisión confirmada. [Procedimiento de prueba conjunta](CIERRE_INTEGRACION_ERP.md#procedimiento-para-la-sesión-conjunta)
 
 ```json
 {
