@@ -17,9 +17,9 @@ Genera una clave distinta por módulo. Ejecuta este comando una vez por cada cla
 node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-Guarda cada valor en el `.env` privado de Finanzas y comparte con cada módulo únicamente su propia clave para que la use como `X-Api-Key`. Las claves admiten entre 32 y 128 caracteres de `A-Z`, `a-z`, `0-9`, guion o guion bajo. Una variable vacía deja inhabilitada la credencial de ese módulo. Si se repite una clave en dos variables, esa clave se rechaza. `.env.example` contiene solo los nombres y `.env` queda fuera de Git.
+Guarda cada valor en el archivo de entorno privado de Finanzas y comparte con cada módulo únicamente su propia clave para que la use como `X-Api-Key`. Las claves admiten entre 32 y 128 caracteres de `A-Z`, `a-z`, `0-9`, guion o guion bajo. Una variable vacía deja inhabilitada la credencial de ese módulo. Si se repite una clave en dos variables, esa clave se rechaza.
 
-Cuando uses `scripts/Iniciar-Presentacion.ps1`, copia estas variables a `.env.presentacion`, que es el archivo que carga ese Compose. Reinicia la API al cambiar las claves. Los módulos deben enviar los cuerpos JSON definidos por el receptor correspondiente. [Eventos ERP](GUIA_INTEGRACION_EVENTOS_ERP.md) · [CRM](CONTRATO_INTEGRACION_CRM.md)
+El script de inicio genera claves distintas en `.env.integracion` si el archivo todavía no existe. El perfil de desarrollo lee `.env.presentacion`. Si ejecutas la API directamente, usa tu `.env` privado. Vuelve a ejecutar el inicio de Compose para aplicar los cambios. [Arranque local](../database/local/USO_LOCAL.md#integración-local-en-un-mismo-pc) · [Eventos ERP](GUIA_INTEGRACION_EVENTOS_ERP.md) · [CRM](CONTRATO_INTEGRACION_CRM.md)
 
 ## Permisos y respuestas
 
@@ -27,3 +27,15 @@ Cuando uses `scripts/Iniciar-Presentacion.ps1`, copia estas variables a `.env.pr
 - Un módulo autenticado que intente usar otro receptor o representar otra fuente recibe `403`. En el receptor ERP, un tipo o versión fuera de sus permisos también recibe `403`. CRM valida su contrato externo y responde `400` si sus campos son incompatibles.
 - Las decisiones financieras y las demás rutas de usuario siguen usando JWT y roles. En cobros con tarjeta, la regla existente de Finanzas verifica por separado al autorizador de sistema.
 - El modo simulado requiere JWT de usuario `ADMIN`, `MOCK_AUTH_ENABLED=true`, `APP_ENV=local` o `test`, y PostgreSQL local con `DB_NAME=erp_local`. Usa `MOCK_AUTH_ENABLED=false` para probar la autenticación de módulos.
+
+## Verificación local de SCRUM-88
+
+Validación del 10 de diciembre de 2026 sobre `integracion/cierre-erp` en `0081ba9`. Las pruebas usaron dos PostgreSQL de QA y credenciales efímeras. Para comprobar la sesión del perfil integrado, Finanzas consultó un proveedor HTTP de RRHH de prueba que verificaba la firma y vigencia de los JWT y devolvía la identidad y el rol.
+
+| Verificación | Resultado |
+| --- | --- |
+| JWT y decisiones de usuario | La prueba de login existente pasó. La aprobación quedó reservada a `ADMIN` y registró exactamente una autorización y un movimiento. En el perfil integrado, `ANALISTA_FINANZAS` pudo consultar y recibió `403` al decidir. `JEFE_FINANZAS` registró un rechazo con su identidad. Los JWT inválidos o vencidos recibieron `401`. [Prueba JWT](../back/tests/auth.integration.cjs) · [Pruebas de RRHH](../back/tests/rrhh.test.cjs) |
+| API Keys y aislamiento | Pasaron los 13 casos del receptor. En el perfil integrado, las cuatro claves por sí solas recibieron `401` al decidir. Se rechazaron el cruce de canales y la suplantación de fuente, tipo y versión. CRM autenticó su clave y deduplicó un reenvío. [Pruebas del receptor](../back/tests/eventos-receptor.test.cjs) |
+| Mocks, fixtures y caja | La base integrada inició sin usuarios de demostración ni operaciones semilla. El perfil mantuvo `INTEGRATION_MODE=http` y `MOCK_AUTH_ENABLED=false` ante valores opuestos del entorno. Un JWT administrador no habilitó la recepción simulada y una referencia de fixture recibió `503`. Tras las solicitudes denegadas, la comparación en PostgreSQL confirmó el mismo saldo, obligaciones, operaciones, autorizaciones, movimientos, Inbox y Outbox. |
+
+**Dependencias externas pendientes.** Validar el acceso desde el portal RRHH con empleados y permisos reales. Coordinar las claves privadas y confirmar rutas y datos maestros con cada módulo antes de las pruebas entre equipos. Compras mantiene la consulta REST acordada. E-Commerce debe confirmar su recepción de resultados. [Contratos de salida](CONTRATOS_SALIDA_ERP.md)
