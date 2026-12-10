@@ -1,0 +1,1446 @@
+{
+    "fecha":  "2026-12-10",
+    "estado_global":  "BLOQUEADO",
+    "ambito":  "Backends reales en Docker local aislado; datos QA; sin Neon; no certifica el portal ni el despliegue central completo",
+    "commits":  {
+                    "Modulo-finanzas":  "d45c931764782bf64aa21366be570af920715d45",
+                    "compras_SI2":  "57bef910eddc679e3aa6dea47730c2c78944644d",
+                    "Lesgo-RRHH":  "4bd1ff03329f62a4f1fc72ed54afbad8a8b6a42e",
+                    "CRM-SisT2":  "25581c970e0c18846327beeb2a20235e57e516c5",
+                    "LesGo-ECommerce":  "7ac4ceb3b964f9f5b2c7892de528bb132f04c206",
+                    "postventa":  "c7af1685f39a3a1c4b481631a82cd1e9a2f7f181"
+                },
+    "configuracion_publica":  {
+                                  "MOCK_AUTH_ENABLED":  "false",
+                                  "APP_ENV":  "production",
+                                  "outbox_inicial":  "false",
+                                  "red":  "Docker interna sin puertos publicados",
+                                  "autenticacion":  "JWT nativo RRHH con empleados QA persistidos",
+                                  "inyeccion_fallos":  "Intermediario HTTP de QA: todas las respuestas exitosas vienen de RRHH real; pierde una respuesta y pausa temporalmente la entrega 506",
+                                  "outbox_final":  "true solo RRHH",
+                                  "INTEGRATION_MODE":  "http",
+                                  "node":  {
+                                               "CRM":  22,
+                                               "RRHH":  22,
+                                               "Postventa":  24,
+                                               "Compras":  22,
+                                               "Finanzas":  22
+                                           }
+                              },
+    "resultado":  {
+                      "pruebas":  [
+                                      {
+                                          "id":  "PRE-01",
+                                          "phase":  "initial",
+                                          "esperado":  "Migraciones financieras hasta 17 y sin mocks",
+                                          "obtenido":  {
+                                                           "salud":  {
+                                                                         "estado":  "ok",
+                                                                         "modelo":  "finanzas-central",
+                                                                         "integracion":  "http",
+                                                                         "modo":  "transaccional",
+                                                                         "autenticacion":  "jwt",
+                                                                         "integracion_compras":  "activa",
+                                                                         "integracion_ecommerce":  "activa",
+                                                                         "outbox":  "deshabilitado",
+                                                                         "idempotencia":  "persistente"
+                                                                     },
+                                                           "reservas":  [
+                                                                            {
+                                                                                "column_name":  "reserva_token"
+                                                                            },
+                                                                            {
+                                                                                "column_name":  "reserva_vence_en"
+                                                                            }
+                                                                        ],
+                                                           "linea_base":  {
+                                                                              "saldo":  "10000000.00",
+                                                                              "operaciones":  0,
+                                                                              "autorizaciones":  0,
+                                                                              "movimientos":  0
+                                                                          }
+                                                       },
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "AUT-01",
+                                          "phase":  "initial",
+                                          "esperado":  "JWT nativo de RRHH y rechazo de credenciales invalidas",
+                                          "obtenido":  "JWT nativo de RRHH y rechazo de credenciales invalidas",
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "COM-01",
+                                          "phase":  "initial",
+                                          "esperado":  "Compras real: importacion concurrente unica, sin mover caja",
+                                          "obtenido":  [
+                                                           {
+                                                               "status":  201,
+                                                               "id_operacion":  "1"
+                                                           },
+                                                           {
+                                                               "status":  200,
+                                                               "id_operacion":  "1"
+                                                           },
+                                                           {
+                                                               "status":  200,
+                                                               "id_operacion":  "1"
+                                                           },
+                                                           {
+                                                               "status":  200,
+                                                               "id_operacion":  "1"
+                                                           }
+                                                       ],
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "AUT-02",
+                                          "phase":  "initial",
+                                          "esperado":  "API Keys no autorizan pagos; analista recibe 403; caja intacta",
+                                          "obtenido":  "API Keys no autorizan pagos; analista recibe 403; caja intacta",
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "COM-02",
+                                          "phase":  "initial",
+                                          "esperado":  "Pago completo unico, resultado por API Key y deuda pagada",
+                                          "obtenido":  {
+                                                           "id_oc":  "201",
+                                                           "id_cxp":  "1",
+                                                           "id_operacion":  "1",
+                                                           "obligacion":  {
+                                                                              "estado":  "pagada",
+                                                                              "monto_total":  "119000.00",
+                                                                              "saldo_pendiente":  "0.00"
+                                                                          },
+                                                           "pago":  {
+                                                                        "estado":  "ejecutada",
+                                                                        "id_mov_fin":  "1",
+                                                                        "motivo_rechazo":  null,
+                                                                        "fecha_ejecucion":  "2026-12-10T17:41:37.983803+00:00",
+                                                                        "monto_registrado":  "119000.00"
+                                                                    }
+                                                       },
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "COM-03",
+                                          "phase":  "initial",
+                                          "esperado":  "Rechazo conserva deuda y OC cancelada bloquea pago sin movimiento",
+                                          "obtenido":  "Rechazo conserva deuda y OC cancelada bloquea pago sin movimiento",
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "RRH-01",
+                                          "phase":  "initial",
+                                          "esperado":  "Nomina real consultable e importacion idempotente sin caja",
+                                          "obtenido":  "Nomina real consultable e importacion idempotente sin caja",
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "RRH-02",
+                                          "phase":  "initial",
+                                          "esperado":  "Jefatura RRHH autoriza egreso atomico; rechazo no afecta caja",
+                                          "obtenido":  "Jefatura RRHH autoriza egreso atomico; rechazo no afecta caja",
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "CRM-01",
+                                          "phase":  "initial",
+                                          "esperado":  "CRM real emite seguimiento.creado; persiste sin movimiento financiero",
+                                          "obtenido":  {
+                                                           "seguimiento":  {
+                                                                               "idSeguimientoCrm":  1,
+                                                                               "idInteraccion":  1,
+                                                                               "fechaProgramada":  "2026-12-20",
+                                                                               "accionRequerida":  "QA US16 seguimiento",
+                                                                               "estado":  "pendiente"
+                                                                           },
+                                                           "notificacion":  {
+                                                                                "id_evento":  "ab1064e5-7ec7-4017-a9ac-fa345339164d",
+                                                                                "datos":  {
+                                                                                              "estado_crm":  "pendiente",
+                                                                                              "id_cliente":  900001,
+                                                                                              "id_empleado":  42,
+                                                                                              "id_interaccion":  1,
+                                                                                              "accion_requerida":  "QA US16 seguimiento",
+                                                                                              "fecha_programada":  "2026-12-20",
+                                                                                              "id_seguimiento_crm":  1
+                                                                                          },
+                                                                                "fecha_evento":  "2026-12-10T17:41:38.505Z",
+                                                                                "fecha_recepcion":  "2026-12-10T17:41:38.516Z",
+                                                                                "leido_en":  "2026-12-10T17:41:38.556Z"
+                                                                            }
+                                                       },
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "AUT-03",
+                                          "phase":  "initial",
+                                          "esperado":  "Claves invalidas y suplantaciones rechazadas sin efectos",
+                                          "obtenido":  "Claves invalidas y suplantaciones rechazadas sin efectos",
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "POS-FLUJO",
+                                          "phase":  "initial",
+                                          "estado":  "BLOQUEADO",
+                                          "esperado":  "Consulta valida, reembolso y callback persistido",
+                                          "obtenido":  "GET sin cookie=401; callback con cabeceras de Finanzas=401. No se crea ni ejecuta un reembolso con referencias simuladas."
+                                      },
+                                      {
+                                          "id":  "POS-01",
+                                          "phase":  "initial",
+                                          "esperado":  "Documentar interoperabilidad real de consulta y callback de Postventa",
+                                          "obtenido":  {
+                                                           "consulta":  401,
+                                                           "callback":  401
+                                                       },
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "ECO-FLUJO",
+                                          "phase":  "initial",
+                                          "estado":  "BLOQUEADO",
+                                          "esperado":  "Cobro emitido por E-Commerce real, validacion de venta y resultado consumido",
+                                          "obtenido":  "No existe emision hacia Finanzas en el backend descargado ni contrato de validacion de venta implementado en su ruta compatible. No se reemplaza por simulador ni se realiza cobro bancario."
+                                      },
+                                      {
+                                          "id":  "RRH-03",
+                                          "phase":  "delivery",
+                                          "esperado":  "Outbox entrega resultados a RRHH real con monto, movimiento e identidad",
+                                          "obtenido":  [
+                                                           {
+                                                               "id_liquidacion":  501,
+                                                               "estado_autorizacion_financiera":  "autorizada",
+                                                               "id_operacion_financiera":  "4",
+                                                               "monto_pagado":  "850000.00",
+                                                               "id_movimiento_financiero":  "2",
+                                                               "motivo_rechazo":  null
+                                                           },
+                                                           {
+                                                               "id_liquidacion":  505,
+                                                               "estado_autorizacion_financiera":  "rechazada",
+                                                               "id_operacion_financiera":  "6",
+                                                               "monto_pagado":  null,
+                                                               "id_movimiento_financiero":  null,
+                                                               "motivo_rechazo":  "QA US16 rechazo nomina"
+                                                           },
+                                                           {
+                                                               "id_liquidacion":  506,
+                                                               "estado_autorizacion_financiera":  null,
+                                                               "id_operacion_financiera":  null,
+                                                               "monto_pagado":  null,
+                                                               "id_movimiento_financiero":  null,
+                                                               "motivo_rechazo":  null
+                                                           }
+                                                       ],
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "RRH-04",
+                                          "phase":  "delivery",
+                                          "esperado":  "Reintento real de Outbox conserva UUID y no duplica el receptor",
+                                          "obtenido":  {
+                                                           "id_evento":  "b2283963-e5b3-4ae0-a545-39e069ee4f87",
+                                                           "recepciones_distintas":  4,
+                                                           "intentos":  [
+                                                                            {
+                                                                                "url":  "/hr/liquidaciones/501/resultado-financiero",
+                                                                                "eventId":  "b2283963-e5b3-4ae0-a545-39e069ee4f87",
+                                                                                "idempotencyKey":  "b2283963-e5b3-4ae0-a545-39e069ee4f87",
+                                                                                "status":  "autorizada"
+                                                                            },
+                                                                            {
+                                                                                "url":  "/hr/liquidaciones/501/resultado-financiero",
+                                                                                "eventId":  "b2283963-e5b3-4ae0-a545-39e069ee4f87",
+                                                                                "idempotencyKey":  "b2283963-e5b3-4ae0-a545-39e069ee4f87",
+                                                                                "status":  "autorizada"
+                                                                            }
+                                                                        ]
+                                                       },
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "TRA-00",
+                                          "phase":  "queue",
+                                          "esperado":  "Entrega QA pendiente con receptor detenido conserva UUID y caja",
+                                          "obtenido":  {
+                                                           "id_evento":  "e29b0b2f-f2ad-4873-9942-866e9eb71ace",
+                                                           "receptor":  "detenido por el runner"
+                                                       },
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "OUT-REINICIO",
+                                          "phase":  "restart",
+                                          "esperado":  "Receptor real y publicador recuperan entrega pendiente tras reinicio sin duplicados",
+                                          "obtenido":  {
+                                                           "id_evento":  "e29b0b2f-f2ad-4873-9942-866e9eb71ace",
+                                                           "estado":  "publicado"
+                                                       },
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "TRA-01",
+                                          "phase":  "restart",
+                                          "esperado":  "Reinicio conserva resultados, deduplicacion, caja e historial",
+                                          "obtenido":  "Reinicio conserva resultados, deduplicacion, caja e historial",
+                                          "estado":  "APROBADO"
+                                      },
+                                      {
+                                          "id":  "TRA-02",
+                                          "phase":  "restart",
+                                          "esperado":  "Sin autorizaciones/movimientos duplicados; caja y dashboard coherentes",
+                                          "obtenido":  {
+                                                           "saldo":  {
+                                                                         "id_cuenta":  "1",
+                                                                         "nombre":  "Caja general ERP",
+                                                                         "moneda":  "CLP",
+                                                                         "saldo_inicial":  "10000000.00",
+                                                                         "saldo_actual":  "9031000.00"
+                                                                     },
+                                                           "dashboard":  {
+                                                                             "ingresos":  "0",
+                                                                             "egresos":  "969000.00",
+                                                                             "flujo_neto":  "-969000.00",
+                                                                             "meses":  [
+                                                                                           {
+                                                                                               "mes":  "2026-01",
+                                                                                               "ingresos":  "0",
+                                                                                               "egresos":  "0"
+                                                                                           },
+                                                                                           {
+                                                                                               "mes":  "2026-02",
+                                                                                               "ingresos":  "0",
+                                                                                               "egresos":  "0"
+                                                                                           },
+                                                                                           {
+                                                                                               "mes":  "2026-03",
+                                                                                               "ingresos":  "0",
+                                                                                               "egresos":  "0"
+                                                                                           },
+                                                                                           {
+                                                                                               "mes":  "2026-04",
+                                                                                               "ingresos":  "0",
+                                                                                               "egresos":  "0"
+                                                                                           },
+                                                                                           {
+                                                                                               "mes":  "2026-05",
+                                                                                               "ingresos":  "0",
+                                                                                               "egresos":  "0"
+                                                                                           },
+                                                                                           {
+                                                                                               "mes":  "2026-06",
+                                                                                               "ingresos":  "0",
+                                                                                               "egresos":  "0"
+                                                                                           },
+                                                                                           {
+                                                                                               "mes":  "2026-07",
+                                                                                               "ingresos":  "0",
+                                                                                               "egresos":  "0"
+                                                                                           },
+                                                                                           {
+                                                                                               "mes":  "2026-08",
+                                                                                               "ingresos":  "0",
+                                                                                               "egresos":  "0"
+                                                                                           },
+                                                                                           {
+                                                                                               "mes":  "2026-09",
+                                                                                               "ingresos":  "0",
+                                                                                               "egresos":  "0"
+                                                                                           },
+                                                                                           {
+                                                                                               "mes":  "2026-10",
+                                                                                               "ingresos":  "0",
+                                                                                               "egresos":  "0"
+                                                                                           },
+                                                                                           {
+                                                                                               "mes":  "2026-11",
+                                                                                               "ingresos":  "0",
+                                                                                               "egresos":  "0"
+                                                                                           },
+                                                                                           {
+                                                                                               "mes":  "2026-12",
+                                                                                               "ingresos":  "0",
+                                                                                               "egresos":  "969000.00"
+                                                                                           }
+                                                                                       ],
+                                                                             "saldo_actual":  "9031000.00",
+                                                                             "por_cobrar":  "0",
+                                                                             "por_pagar":  "357000.00",
+                                                                             "operaciones_pendientes":  2
+                                                                         },
+                                                           "duplicados":  0,
+                                                           "movimientos_no_ejecutados":  0
+                                                       },
+                                          "estado":  "APROBADO"
+                                      }
+                                  ],
+                      "http":  [
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/salud",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "estado":  "ok",
+                                                         "modelo":  "finanzas-central",
+                                                         "integracion":  "http",
+                                                         "modo":  "transaccional",
+                                                         "autenticacion":  "jwt",
+                                                         "integracion_compras":  "activa",
+                                                         "integracion_ecommerce":  "activa",
+                                                         "outbox":  "deshabilitado",
+                                                         "idempotencia":  "persistente"
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/caja/saldo",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_cuenta":  "1",
+                                                         "nombre":  "Caja general ERP",
+                                                         "moneda":  "CLP",
+                                                         "saldo_inicial":  "10000000.00",
+                                                         "saldo_actual":  "10000000.00"
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/caja/saldo",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_cuenta":  "1",
+                                                         "nombre":  "Caja general ERP",
+                                                         "moneda":  "CLP",
+                                                         "saldo_inicial":  "10000000.00",
+                                                         "saldo_actual":  "10000000.00"
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/caja/saldo",
+                                       "status":  401,
+                                       "respuesta":  {
+                                                         "message":  "Se requiere una sesión de RRHH.",
+                                                         "error":  "Unauthorized",
+                                                         "statusCode":  401
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/caja/saldo",
+                                       "status":  401,
+                                       "respuesta":  {
+                                                         "message":  "Sesión de RRHH inválida o expirada.",
+                                                         "error":  "Unauthorized",
+                                                         "statusCode":  401
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/compras/ordenes/201/importar",
+                                       "status":  201,
+                                       "respuesta":  {
+                                                         "id_oc":  "201",
+                                                         "id_cxp":  "1",
+                                                         "id_operacion":  "1",
+                                                         "obligacion":  {
+                                                                            "estado":  "pendiente",
+                                                                            "monto_total":  "119000.00",
+                                                                            "saldo_pendiente":  "119000.00"
+                                                                        },
+                                                         "pago":  {
+                                                                      "estado":  "pendiente",
+                                                                      "id_mov_fin":  null,
+                                                                      "motivo_rechazo":  null,
+                                                                      "fecha_ejecucion":  null,
+                                                                      "monto_registrado":  "0.00"
+                                                                  }
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/compras/ordenes/201/importar",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_oc":  "201",
+                                                         "id_cxp":  "1",
+                                                         "id_operacion":  "1",
+                                                         "obligacion":  {
+                                                                            "estado":  "pendiente",
+                                                                            "monto_total":  "119000.00",
+                                                                            "saldo_pendiente":  "119000.00"
+                                                                        },
+                                                         "pago":  {
+                                                                      "estado":  "pendiente",
+                                                                      "id_mov_fin":  null,
+                                                                      "motivo_rechazo":  null,
+                                                                      "fecha_ejecucion":  null,
+                                                                      "monto_registrado":  "0.00"
+                                                                  }
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/compras/ordenes/201/importar",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_oc":  "201",
+                                                         "id_cxp":  "1",
+                                                         "id_operacion":  "1",
+                                                         "obligacion":  {
+                                                                            "estado":  "pendiente",
+                                                                            "monto_total":  "119000.00",
+                                                                            "saldo_pendiente":  "119000.00"
+                                                                        },
+                                                         "pago":  {
+                                                                      "estado":  "pendiente",
+                                                                      "id_mov_fin":  null,
+                                                                      "motivo_rechazo":  null,
+                                                                      "fecha_ejecucion":  null,
+                                                                      "monto_registrado":  "0.00"
+                                                                  }
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/compras/ordenes/201/importar",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_oc":  "201",
+                                                         "id_cxp":  "1",
+                                                         "id_operacion":  "1",
+                                                         "obligacion":  {
+                                                                            "estado":  "pendiente",
+                                                                            "monto_total":  "119000.00",
+                                                                            "saldo_pendiente":  "119000.00"
+                                                                        },
+                                                         "pago":  {
+                                                                      "estado":  "pendiente",
+                                                                      "id_mov_fin":  null,
+                                                                      "motivo_rechazo":  null,
+                                                                      "fecha_ejecucion":  null,
+                                                                      "monto_registrado":  "0.00"
+                                                                  }
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/operaciones/1/decision",
+                                       "status":  403,
+                                       "respuesta":  {
+                                                         "message":  "No tiene permisos para realizar esta operación.",
+                                                         "error":  "Forbidden",
+                                                         "statusCode":  403
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/operaciones/1/decision",
+                                       "status":  401,
+                                       "respuesta":  {
+                                                         "message":  "Se requiere una sesión de RRHH.",
+                                                         "error":  "Unauthorized",
+                                                         "statusCode":  401
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/operaciones/1/decision",
+                                       "status":  401,
+                                       "respuesta":  {
+                                                         "message":  "Se requiere una sesión de RRHH.",
+                                                         "error":  "Unauthorized",
+                                                         "statusCode":  401
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/operaciones/1/decision",
+                                       "status":  401,
+                                       "respuesta":  {
+                                                         "message":  "Se requiere una sesión de RRHH.",
+                                                         "error":  "Unauthorized",
+                                                         "statusCode":  401
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/operaciones/1/decision",
+                                       "status":  401,
+                                       "respuesta":  {
+                                                         "message":  "Se requiere una sesión de RRHH.",
+                                                         "error":  "Unauthorized",
+                                                         "statusCode":  401
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/operaciones/1/decision",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_operacion":  "1",
+                                                         "id_cxc":  null,
+                                                         "id_cxp":  "1",
+                                                         "id_reembolso":  null,
+                                                         "monto":  "119000.00",
+                                                         "metodo_pago":  "transferencia",
+                                                         "estado":  "ejecutada",
+                                                         "fecha_solicitud":  "2026-12-10T17:41:37.897Z",
+                                                         "fecha_ejecucion":  "2026-12-10T17:41:37.983Z",
+                                                         "descripcion":  "Pago completo OC-QA-201 · Proveedor ficticio de integración",
+                                                         "id_remuneracion":  null,
+                                                         "autorizacion":  {
+                                                                              "id_autorizacion":  "1",
+                                                                              "id_operacion":  "1",
+                                                                              "id_autorizador":  "42",
+                                                                              "decision":  "aprobada",
+                                                                              "observacion":  null,
+                                                                              "fecha_autorizacion":  "2026-12-10T17:41:37.983Z"
+                                                                          },
+                                                         "movimiento":  {
+                                                                            "id_mov_fin":  "1",
+                                                                            "id_operacion":  "1",
+                                                                            "id_cuenta":  "1",
+                                                                            "tipo_flujo":  "egreso",
+                                                                            "monto":  "119000.00",
+                                                                            "fecha_movimiento":  "2026-12-10T17:41:37.983Z",
+                                                                            "descripcion":  "Pago completo OC-QA-201 · Proveedor ficticio de integración"
+                                                                        }
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/integracion/compras/ordenes/201",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_oc":  "201",
+                                                         "id_cxp":  "1",
+                                                         "id_operacion":  "1",
+                                                         "obligacion":  {
+                                                                            "estado":  "pagada",
+                                                                            "monto_total":  "119000.00",
+                                                                            "saldo_pendiente":  "0.00"
+                                                                        },
+                                                         "pago":  {
+                                                                      "estado":  "ejecutada",
+                                                                      "id_mov_fin":  "1",
+                                                                      "motivo_rechazo":  null,
+                                                                      "fecha_ejecucion":  "2026-12-10T17:41:37.983803+00:00",
+                                                                      "monto_registrado":  "119000.00"
+                                                                  }
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/integracion/compras/ordenes/201",
+                                       "status":  403,
+                                       "respuesta":  {
+                                                         "message":  "Forbidden",
+                                                         "statusCode":  403
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/operaciones/1/decision",
+                                       "status":  409,
+                                       "respuesta":  {
+                                                         "message":  "La operación ya tiene una decisión.",
+                                                         "error":  "Conflict",
+                                                         "statusCode":  409
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/compras/ordenes/202/importar",
+                                       "status":  201,
+                                       "respuesta":  {
+                                                         "id_oc":  "202",
+                                                         "id_cxp":  "2",
+                                                         "id_operacion":  "2",
+                                                         "obligacion":  {
+                                                                            "estado":  "pendiente",
+                                                                            "monto_total":  "238000.00",
+                                                                            "saldo_pendiente":  "238000.00"
+                                                                        },
+                                                         "pago":  {
+                                                                      "estado":  "pendiente",
+                                                                      "id_mov_fin":  null,
+                                                                      "motivo_rechazo":  null,
+                                                                      "fecha_ejecucion":  null,
+                                                                      "monto_registrado":  "0.00"
+                                                                  }
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/compras/ordenes/203/importar",
+                                       "status":  201,
+                                       "respuesta":  {
+                                                         "id_oc":  "203",
+                                                         "id_cxp":  "3",
+                                                         "id_operacion":  "3",
+                                                         "obligacion":  {
+                                                                            "estado":  "pendiente",
+                                                                            "monto_total":  "119000.00",
+                                                                            "saldo_pendiente":  "119000.00"
+                                                                        },
+                                                         "pago":  {
+                                                                      "estado":  "pendiente",
+                                                                      "id_mov_fin":  null,
+                                                                      "motivo_rechazo":  null,
+                                                                      "fecha_ejecucion":  null,
+                                                                      "monto_registrado":  "0.00"
+                                                                  }
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/operaciones/2/decision",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_operacion":  "2",
+                                                         "id_cxc":  null,
+                                                         "id_cxp":  "2",
+                                                         "id_reembolso":  null,
+                                                         "monto":  "238000.00",
+                                                         "metodo_pago":  null,
+                                                         "estado":  "rechazada",
+                                                         "fecha_solicitud":  "2026-12-10T17:41:38.044Z",
+                                                         "fecha_ejecucion":  null,
+                                                         "descripcion":  "Pago completo OC-QA-202 · Proveedor ficticio de integración",
+                                                         "id_remuneracion":  null,
+                                                         "autorizacion":  {
+                                                                              "id_autorizacion":  "2",
+                                                                              "id_operacion":  "2",
+                                                                              "id_autorizador":  "42",
+                                                                              "decision":  "rechazada",
+                                                                              "observacion":  "QA US16 rechazo",
+                                                                              "fecha_autorizacion":  "2026-12-10T17:41:38.113Z"
+                                                                          },
+                                                         "movimiento":  null
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/integracion/compras/ordenes/202",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_oc":  "202",
+                                                         "id_cxp":  "2",
+                                                         "id_operacion":  "2",
+                                                         "obligacion":  {
+                                                                            "estado":  "pendiente",
+                                                                            "monto_total":  "238000.00",
+                                                                            "saldo_pendiente":  "238000.00"
+                                                                        },
+                                                         "pago":  {
+                                                                      "estado":  "rechazada",
+                                                                      "id_mov_fin":  null,
+                                                                      "motivo_rechazo":  "QA US16 rechazo",
+                                                                      "fecha_ejecucion":  null,
+                                                                      "monto_registrado":  "0.00"
+                                                                  }
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/operaciones/3/decision",
+                                       "status":  409,
+                                       "respuesta":  {
+                                                         "message":  "La OC no está COMPLETADA y habilitada para pago.",
+                                                         "error":  "Conflict",
+                                                         "statusCode":  409
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/integracion/rrhh/liquidaciones",
+                                       "status":  200,
+                                       "respuesta":  [
+                                                         {
+                                                             "id":  501,
+                                                             "employeeId":  50,
+                                                             "contractId":  75,
+                                                             "period":  "2026-11",
+                                                             "netAmount":  850000,
+                                                             "scheduledPaymentDate":  "2026-01-01",
+                                                             "approvalStatus":  "Aprobada"
+                                                         },
+                                                         {
+                                                             "id":  505,
+                                                             "employeeId":  50,
+                                                             "contractId":  75,
+                                                             "period":  "2026-10",
+                                                             "netAmount":  100,
+                                                             "scheduledPaymentDate":  "2026-01-01",
+                                                             "approvalStatus":  "Aprobada"
+                                                         },
+                                                         {
+                                                             "id":  506,
+                                                             "employeeId":  50,
+                                                             "contractId":  75,
+                                                             "period":  "2026-09",
+                                                             "netAmount":  100,
+                                                             "scheduledPaymentDate":  "2026-01-01",
+                                                             "approvalStatus":  "Aprobada"
+                                                         }
+                                                     ]
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/rrhh/liquidaciones/501/importar",
+                                       "status":  201,
+                                       "respuesta":  {
+                                                         "monto":  "850000.00",
+                                                         "estado":  "pendiente",
+                                                         "moneda":  "CLP",
+                                                         "origen":  "remuneracion",
+                                                         "solicitud":  null,
+                                                         "movimiento":  null,
+                                                         "obligacion":  null,
+                                                         "descripcion":  "Remuneración 2026-11, empleado 50, liquidación 501",
+                                                         "metodo_pago":  "transferencia",
+                                                         "referencias":  {
+                                                                             "id_contrato":  "75",
+                                                                             "id_empleado":  "50",
+                                                                             "id_liquidacion":  "501",
+                                                                             "id_remuneracion":  "1"
+                                                                         },
+                                                         "autorizacion":  null,
+                                                         "id_operacion":  "4",
+                                                         "remuneracion":  {
+                                                                              "period":  "2026-11",
+                                                                              "paidAmount":  null,
+                                                                              "rejectionReason":  null,
+                                                                              "bankConfirmation":  "no_integrada",
+                                                                              "registeredAmount":  "0.00",
+                                                                              "financialMovementId":  null,
+                                                                              "financialOperationId":  "4",
+                                                                              "paymentExecutionDate":  null,
+                                                                              "scheduledPaymentDate":  "2026-01-01",
+                                                                              "financialAuthorizationStatus":  "pendiente"
+                                                                          },
+                                                         "fecha_ejecucion":  null,
+                                                         "fecha_solicitud":  "2026-12-10T17:41:38.243496+00:00",
+                                                         "autorizador_rrhh":  null
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/rrhh/liquidaciones/506/importar",
+                                       "status":  201,
+                                       "respuesta":  {
+                                                         "monto":  "100.00",
+                                                         "estado":  "pendiente",
+                                                         "moneda":  "CLP",
+                                                         "origen":  "remuneracion",
+                                                         "solicitud":  null,
+                                                         "movimiento":  null,
+                                                         "obligacion":  null,
+                                                         "descripcion":  "Remuneración 2026-09, empleado 50, liquidación 506",
+                                                         "metodo_pago":  "transferencia",
+                                                         "referencias":  {
+                                                                             "id_contrato":  "75",
+                                                                             "id_empleado":  "50",
+                                                                             "id_liquidacion":  "506",
+                                                                             "id_remuneracion":  "2"
+                                                                         },
+                                                         "autorizacion":  null,
+                                                         "id_operacion":  "5",
+                                                         "remuneracion":  {
+                                                                              "period":  "2026-09",
+                                                                              "paidAmount":  null,
+                                                                              "rejectionReason":  null,
+                                                                              "bankConfirmation":  "no_integrada",
+                                                                              "registeredAmount":  "0.00",
+                                                                              "financialMovementId":  null,
+                                                                              "financialOperationId":  "5",
+                                                                              "paymentExecutionDate":  null,
+                                                                              "scheduledPaymentDate":  "2026-01-01",
+                                                                              "financialAuthorizationStatus":  "pendiente"
+                                                                          },
+                                                         "fecha_ejecucion":  null,
+                                                         "fecha_solicitud":  "2026-12-10T17:41:38.279106+00:00",
+                                                         "autorizador_rrhh":  null
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/rrhh/liquidaciones/501/importar",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "monto":  "850000.00",
+                                                         "estado":  "pendiente",
+                                                         "moneda":  "CLP",
+                                                         "origen":  "remuneracion",
+                                                         "solicitud":  null,
+                                                         "movimiento":  null,
+                                                         "obligacion":  null,
+                                                         "descripcion":  "Remuneración 2026-11, empleado 50, liquidación 501",
+                                                         "metodo_pago":  "transferencia",
+                                                         "referencias":  {
+                                                                             "id_contrato":  "75",
+                                                                             "id_empleado":  "50",
+                                                                             "id_liquidacion":  "501",
+                                                                             "id_remuneracion":  "1"
+                                                                         },
+                                                         "autorizacion":  null,
+                                                         "id_operacion":  "4",
+                                                         "remuneracion":  {
+                                                                              "period":  "2026-11",
+                                                                              "paidAmount":  null,
+                                                                              "rejectionReason":  null,
+                                                                              "bankConfirmation":  "no_integrada",
+                                                                              "registeredAmount":  "0.00",
+                                                                              "financialMovementId":  null,
+                                                                              "financialOperationId":  "4",
+                                                                              "paymentExecutionDate":  null,
+                                                                              "scheduledPaymentDate":  "2026-01-01",
+                                                                              "financialAuthorizationStatus":  "pendiente"
+                                                                          },
+                                                         "fecha_ejecucion":  null,
+                                                         "fecha_solicitud":  "2026-12-10T17:41:38.243496+00:00",
+                                                         "autorizador_rrhh":  null
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/operaciones/4/decision",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_operacion":  "4",
+                                                         "id_cxc":  null,
+                                                         "id_cxp":  null,
+                                                         "id_reembolso":  null,
+                                                         "monto":  "850000.00",
+                                                         "metodo_pago":  "transferencia",
+                                                         "estado":  "ejecutada",
+                                                         "fecha_solicitud":  "2026-12-10T17:41:38.243Z",
+                                                         "fecha_ejecucion":  "2026-12-10T17:41:38.345Z",
+                                                         "descripcion":  "Remuneración 2026-11, empleado 50, liquidación 501",
+                                                         "id_remuneracion":  "1",
+                                                         "autorizacion":  {
+                                                                              "id_autorizacion":  "3",
+                                                                              "id_operacion":  "4",
+                                                                              "id_autorizador":  "42",
+                                                                              "decision":  "aprobada",
+                                                                              "observacion":  null,
+                                                                              "fecha_autorizacion":  "2026-12-10T17:41:38.345Z"
+                                                                          },
+                                                         "movimiento":  {
+                                                                            "id_mov_fin":  "2",
+                                                                            "id_operacion":  "4",
+                                                                            "id_cuenta":  "1",
+                                                                            "tipo_flujo":  "egreso",
+                                                                            "monto":  "850000.00",
+                                                                            "fecha_movimiento":  "2026-12-10T17:41:38.345Z",
+                                                                            "descripcion":  "Remuneración 2026-11, empleado 50, liquidación 501"
+                                                                        }
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/rrhh/liquidaciones/505/importar",
+                                       "status":  201,
+                                       "respuesta":  {
+                                                         "monto":  "100.00",
+                                                         "estado":  "pendiente",
+                                                         "moneda":  "CLP",
+                                                         "origen":  "remuneracion",
+                                                         "solicitud":  null,
+                                                         "movimiento":  null,
+                                                         "obligacion":  null,
+                                                         "descripcion":  "Remuneración 2026-10, empleado 50, liquidación 505",
+                                                         "metodo_pago":  "transferencia",
+                                                         "referencias":  {
+                                                                             "id_contrato":  "75",
+                                                                             "id_empleado":  "50",
+                                                                             "id_liquidacion":  "505",
+                                                                             "id_remuneracion":  "3"
+                                                                         },
+                                                         "autorizacion":  null,
+                                                         "id_operacion":  "6",
+                                                         "remuneracion":  {
+                                                                              "period":  "2026-10",
+                                                                              "paidAmount":  null,
+                                                                              "rejectionReason":  null,
+                                                                              "bankConfirmation":  "no_integrada",
+                                                                              "registeredAmount":  "0.00",
+                                                                              "financialMovementId":  null,
+                                                                              "financialOperationId":  "6",
+                                                                              "paymentExecutionDate":  null,
+                                                                              "scheduledPaymentDate":  "2026-01-01",
+                                                                              "financialAuthorizationStatus":  "pendiente"
+                                                                          },
+                                                         "fecha_ejecucion":  null,
+                                                         "fecha_solicitud":  "2026-12-10T17:41:38.371716+00:00",
+                                                         "autorizador_rrhh":  null
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/operaciones/6/decision",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_operacion":  "6",
+                                                         "id_cxc":  null,
+                                                         "id_cxp":  null,
+                                                         "id_reembolso":  null,
+                                                         "monto":  "100.00",
+                                                         "metodo_pago":  "transferencia",
+                                                         "estado":  "rechazada",
+                                                         "fecha_solicitud":  "2026-12-10T17:41:38.371Z",
+                                                         "fecha_ejecucion":  null,
+                                                         "descripcion":  "Remuneración 2026-10, empleado 50, liquidación 505",
+                                                         "id_remuneracion":  "3",
+                                                         "autorizacion":  {
+                                                                              "id_autorizacion":  "4",
+                                                                              "id_operacion":  "6",
+                                                                              "id_autorizador":  "42",
+                                                                              "decision":  "rechazada",
+                                                                              "observacion":  "QA US16 rechazo nomina",
+                                                                              "fecha_autorizacion":  "2026-12-10T17:41:38.397Z"
+                                                                          },
+                                                         "movimiento":  null
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://crm:3000/api/seguimientos",
+                                       "status":  201,
+                                       "respuesta":  {
+                                                         "idSeguimientoCrm":  1,
+                                                         "idInteraccion":  1,
+                                                         "fechaProgramada":  "2026-12-20",
+                                                         "accionRequerida":  "QA US16 seguimiento",
+                                                         "estado":  "pendiente"
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/notificaciones/crm/1",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_evento":  "ab1064e5-7ec7-4017-a9ac-fa345339164d",
+                                                         "datos":  {
+                                                                       "estado_crm":  "pendiente",
+                                                                       "id_cliente":  900001,
+                                                                       "id_empleado":  42,
+                                                                       "id_interaccion":  1,
+                                                                       "accion_requerida":  "QA US16 seguimiento",
+                                                                       "fecha_programada":  "2026-12-20",
+                                                                       "id_seguimiento_crm":  1
+                                                                   },
+                                                         "fecha_evento":  "2026-12-10T17:41:38.505Z",
+                                                         "fecha_recepcion":  "2026-12-10T17:41:38.516Z",
+                                                         "leido_en":  null
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/crm/seguimientos",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_evento":  "ab1064e5-7ec7-4017-a9ac-fa345339164d",
+                                                         "resultado":  {
+                                                                           "id_seguimiento_crm":  1,
+                                                                           "fecha_recepcion":  "2026-12-10T17:41:38.516Z"
+                                                                       }
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/notificaciones/crm/1/lectura",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_evento":  "ab1064e5-7ec7-4017-a9ac-fa345339164d",
+                                                         "datos":  {
+                                                                       "estado_crm":  "pendiente",
+                                                                       "id_cliente":  900001,
+                                                                       "id_empleado":  42,
+                                                                       "id_interaccion":  1,
+                                                                       "accion_requerida":  "QA US16 seguimiento",
+                                                                       "fecha_programada":  "2026-12-20",
+                                                                       "id_seguimiento_crm":  1
+                                                                   },
+                                                         "fecha_evento":  "2026-12-10T17:41:38.505Z",
+                                                         "fecha_recepcion":  "2026-12-10T17:41:38.516Z",
+                                                         "leido_en":  "2026-12-10T17:41:38.556Z"
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/notificaciones/crm/1",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_evento":  "ab1064e5-7ec7-4017-a9ac-fa345339164d",
+                                                         "datos":  {
+                                                                       "estado_crm":  "pendiente",
+                                                                       "id_cliente":  900001,
+                                                                       "id_empleado":  42,
+                                                                       "id_interaccion":  1,
+                                                                       "accion_requerida":  "QA US16 seguimiento",
+                                                                       "fecha_programada":  "2026-12-20",
+                                                                       "id_seguimiento_crm":  1
+                                                                   },
+                                                         "fecha_evento":  "2026-12-10T17:41:38.505Z",
+                                                         "fecha_recepcion":  "2026-12-10T17:41:38.516Z",
+                                                         "leido_en":  "2026-12-10T17:41:38.556Z"
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/crm/seguimientos",
+                                       "status":  401,
+                                       "respuesta":  {
+                                                         "statusCode":  401,
+                                                         "codigo":  "NO_AUTENTICADO",
+                                                         "message":  "La recepción requiere una API Key válida o una sesión de usuario."
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/crm/seguimientos",
+                                       "status":  403,
+                                       "respuesta":  {
+                                                         "statusCode":  403,
+                                                         "codigo":  "NO_AUTORIZADO",
+                                                         "message":  "La credencial no tiene acceso a esta ruta de recepción."
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/eventos",
+                                       "status":  403,
+                                       "respuesta":  {
+                                                         "statusCode":  403,
+                                                         "codigo":  "FUENTE_NO_AUTORIZADA",
+                                                         "message":  "El servicio autenticado no puede representar esa fuente."
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "GET",
+                                       "url":  "http://postventa:3000/api/postventa/reembolsos/1",
+                                       "status":  401,
+                                       "respuesta":  {
+                                                         "message":  "Inicia sesión desde el módulo principal para acceder a Postventa.",
+                                                         "error":  "Unauthorized",
+                                                         "statusCode":  401
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "initial",
+                                       "method":  "POST",
+                                       "url":  "http://postventa:3000/api/postventa/reembolsos/1/notificacion-finanzas",
+                                       "status":  401,
+                                       "respuesta":  {
+                                                         "message":  "Unauthorized",
+                                                         "statusCode":  401
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "restart",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/rrhh/liquidaciones/501/importar",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "monto":  "850000.00",
+                                                         "estado":  "ejecutada",
+                                                         "moneda":  "CLP",
+                                                         "origen":  "remuneracion",
+                                                         "solicitud":  null,
+                                                         "movimiento":  {
+                                                                            "id_mov_fin":  "2",
+                                                                            "tipo_flujo":  "egreso",
+                                                                            "fecha_movimiento":  "2026-12-10T17:41:38.345371+00:00"
+                                                                        },
+                                                         "obligacion":  null,
+                                                         "descripcion":  "Remuneración 2026-11, empleado 50, liquidación 501",
+                                                         "metodo_pago":  "transferencia",
+                                                         "referencias":  {
+                                                                             "id_contrato":  "75",
+                                                                             "id_empleado":  "50",
+                                                                             "id_liquidacion":  "501",
+                                                                             "id_remuneracion":  "1"
+                                                                         },
+                                                         "autorizacion":  {
+                                                                              "decision":  "aprobada",
+                                                                              "observacion":  null,
+                                                                              "id_autorizador":  "42",
+                                                                              "fecha_autorizacion":  "2026-12-10T17:41:38.345371+00:00"
+                                                                          },
+                                                         "id_operacion":  "4",
+                                                         "remuneracion":  {
+                                                                              "period":  "2026-11",
+                                                                              "paidAmount":  null,
+                                                                              "rejectionReason":  null,
+                                                                              "bankConfirmation":  "no_integrada",
+                                                                              "registeredAmount":  "850000.00",
+                                                                              "financialMovementId":  "2",
+                                                                              "financialOperationId":  "4",
+                                                                              "paymentExecutionDate":  "2026-12-10T17:41:38.345371+00:00",
+                                                                              "scheduledPaymentDate":  "2026-01-01",
+                                                                              "financialAuthorizationStatus":  "autorizada"
+                                                                          },
+                                                         "fecha_ejecucion":  "2026-12-10T17:41:38.345371+00:00",
+                                                         "fecha_solicitud":  "2026-12-10T17:41:38.243496+00:00",
+                                                         "autorizador_rrhh":  {
+                                                                                  "role":  "JEFE_FINANZAS",
+                                                                                  "employeeId":  "42",
+                                                                                  "verifiedAt":  "2026-12-10T17:41:38.345371+00:00"
+                                                                              }
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "restart",
+                                       "method":  "POST",
+                                       "url":  "http://api:3000/api/finanzas/integracion/compras/ordenes/201/importar",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_oc":  "201",
+                                                         "id_cxp":  "1",
+                                                         "id_operacion":  "1",
+                                                         "obligacion":  {
+                                                                            "estado":  "pagada",
+                                                                            "monto_total":  "119000.00",
+                                                                            "saldo_pendiente":  "0.00"
+                                                                        },
+                                                         "pago":  {
+                                                                      "estado":  "ejecutada",
+                                                                      "id_mov_fin":  "1",
+                                                                      "motivo_rechazo":  null,
+                                                                      "fecha_ejecucion":  "2026-12-10T17:41:37.983803+00:00",
+                                                                      "monto_registrado":  "119000.00"
+                                                                  }
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "restart",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/notificaciones/crm/1",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_evento":  "ab1064e5-7ec7-4017-a9ac-fa345339164d",
+                                                         "datos":  {
+                                                                       "estado_crm":  "pendiente",
+                                                                       "id_cliente":  900001,
+                                                                       "id_empleado":  42,
+                                                                       "id_interaccion":  1,
+                                                                       "accion_requerida":  "QA US16 seguimiento",
+                                                                       "fecha_programada":  "2026-12-20",
+                                                                       "id_seguimiento_crm":  1
+                                                                   },
+                                                         "fecha_evento":  "2026-12-10T17:41:38.505Z",
+                                                         "fecha_recepcion":  "2026-12-10T17:41:38.516Z",
+                                                         "leido_en":  "2026-12-10T17:41:38.556Z"
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "restart",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/caja/saldo",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "id_cuenta":  "1",
+                                                         "nombre":  "Caja general ERP",
+                                                         "moneda":  "CLP",
+                                                         "saldo_inicial":  "10000000.00",
+                                                         "saldo_actual":  "9031000.00"
+                                                     }
+                                   },
+                                   {
+                                       "phase":  "restart",
+                                       "method":  "GET",
+                                       "url":  "http://api:3000/api/finanzas/dashboard",
+                                       "status":  200,
+                                       "respuesta":  {
+                                                         "ingresos":  "0",
+                                                         "egresos":  "969000.00",
+                                                         "flujo_neto":  "-969000.00",
+                                                         "meses":  [
+                                                                       {
+                                                                           "mes":  "2026-01",
+                                                                           "ingresos":  "0",
+                                                                           "egresos":  "0"
+                                                                       },
+                                                                       {
+                                                                           "mes":  "2026-02",
+                                                                           "ingresos":  "0",
+                                                                           "egresos":  "0"
+                                                                       },
+                                                                       {
+                                                                           "mes":  "2026-03",
+                                                                           "ingresos":  "0",
+                                                                           "egresos":  "0"
+                                                                       },
+                                                                       {
+                                                                           "mes":  "2026-04",
+                                                                           "ingresos":  "0",
+                                                                           "egresos":  "0"
+                                                                       },
+                                                                       {
+                                                                           "mes":  "2026-05",
+                                                                           "ingresos":  "0",
+                                                                           "egresos":  "0"
+                                                                       },
+                                                                       {
+                                                                           "mes":  "2026-06",
+                                                                           "ingresos":  "0",
+                                                                           "egresos":  "0"
+                                                                       },
+                                                                       {
+                                                                           "mes":  "2026-07",
+                                                                           "ingresos":  "0",
+                                                                           "egresos":  "0"
+                                                                       },
+                                                                       {
+                                                                           "mes":  "2026-08",
+                                                                           "ingresos":  "0",
+                                                                           "egresos":  "0"
+                                                                       },
+                                                                       {
+                                                                           "mes":  "2026-09",
+                                                                           "ingresos":  "0",
+                                                                           "egresos":  "0"
+                                                                       },
+                                                                       {
+                                                                           "mes":  "2026-10",
+                                                                           "ingresos":  "0",
+                                                                           "egresos":  "0"
+                                                                       },
+                                                                       {
+                                                                           "mes":  "2026-11",
+                                                                           "ingresos":  "0",
+                                                                           "egresos":  "0"
+                                                                       },
+                                                                       {
+                                                                           "mes":  "2026-12",
+                                                                           "ingresos":  "0",
+                                                                           "egresos":  "969000.00"
+                                                                       }
+                                                                   ],
+                                                         "saldo_actual":  "9031000.00",
+                                                         "por_cobrar":  "0",
+                                                         "por_pagar":  "357000.00",
+                                                         "operaciones_pendientes":  2
+                                                     }
+                                   }
+                               ],
+                      "ids":  {
+                                  "compra":  "1",
+                                  "nomina":  "4",
+                                  "en_cola":  "5",
+                                  "nomina_movimiento":  "2",
+                                  "seguimiento":  1,
+                                  "recuperacion":  "e29b0b2f-f2ad-4873-9942-866e9eb71ace"
+                              },
+                      "base_final":  {
+                                         "saldo":  "9031000.00",
+                                         "operaciones":  6,
+                                         "autorizaciones":  4,
+                                         "movimientos":  2
+                                     },
+                      "recepciones_antes_reinicio":  4
+                  },
+    "transporte":  {
+                       "value":  [
+                                     {
+                                         "url":  "/hr/liquidaciones/501/resultado-financiero",
+                                         "eventId":  "34c0bd43-b3cc-4002-a65e-f81fcd42deea",
+                                         "idempotencyKey":  "34c0bd43-b3cc-4002-a65e-f81fcd42deea",
+                                         "status":  "pendiente"
+                                     },
+                                     {
+                                         "url":  "/hr/liquidaciones/506/resultado-financiero",
+                                         "eventId":  "e29b0b2f-f2ad-4873-9942-866e9eb71ace",
+                                         "idempotencyKey":  "e29b0b2f-f2ad-4873-9942-866e9eb71ace",
+                                         "status":  "pendiente"
+                                     },
+                                     {
+                                         "url":  "/hr/liquidaciones/501/resultado-financiero",
+                                         "eventId":  "b2283963-e5b3-4ae0-a545-39e069ee4f87",
+                                         "idempotencyKey":  "b2283963-e5b3-4ae0-a545-39e069ee4f87",
+                                         "status":  "autorizada"
+                                     },
+                                     {
+                                         "url":  "/hr/liquidaciones/505/resultado-financiero",
+                                         "eventId":  "f223f800-43a0-4d0d-a348-463a6803a0bf",
+                                         "idempotencyKey":  "f223f800-43a0-4d0d-a348-463a6803a0bf",
+                                         "status":  "pendiente"
+                                     },
+                                     {
+                                         "url":  "/hr/liquidaciones/505/resultado-financiero",
+                                         "eventId":  "e6a969a6-5455-4030-996d-86a8884b01d4",
+                                         "idempotencyKey":  "e6a969a6-5455-4030-996d-86a8884b01d4",
+                                         "status":  "rechazada"
+                                     },
+                                     {
+                                         "url":  "/hr/liquidaciones/506/resultado-financiero",
+                                         "eventId":  "e29b0b2f-f2ad-4873-9942-866e9eb71ace",
+                                         "idempotencyKey":  "e29b0b2f-f2ad-4873-9942-866e9eb71ace",
+                                         "status":  "pendiente"
+                                     },
+                                     {
+                                         "url":  "/hr/liquidaciones/501/resultado-financiero",
+                                         "eventId":  "b2283963-e5b3-4ae0-a545-39e069ee4f87",
+                                         "idempotencyKey":  "b2283963-e5b3-4ae0-a545-39e069ee4f87",
+                                         "status":  "autorizada"
+                                     },
+                                     {
+                                         "url":  "/hr/liquidaciones/506/resultado-financiero",
+                                         "eventId":  "e29b0b2f-f2ad-4873-9942-866e9eb71ace",
+                                         "idempotencyKey":  "e29b0b2f-f2ad-4873-9942-866e9eb71ace",
+                                         "status":  "pendiente"
+                                     },
+                                     {
+                                         "url":  "/hr/liquidaciones/506/resultado-financiero",
+                                         "eventId":  "e29b0b2f-f2ad-4873-9942-866e9eb71ace",
+                                         "idempotencyKey":  "e29b0b2f-f2ad-4873-9942-866e9eb71ace",
+                                         "status":  "pendiente"
+                                     }
+                                 ],
+                       "Count":  9
+                   }
+}
