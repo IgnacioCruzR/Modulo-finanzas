@@ -129,6 +129,17 @@ docker compose --env-file .env.integracion -p lesgo-finanzas-integracion exec -T
 Tras verificar que `psql` terminó correctamente, inicia la API nueva con
 `scripts/Iniciar-Presentacion.ps1`. La migración conserva los eventos y sus estados.
 
+### Actualizar Postventa a la migración 18
+
+En el volumen local existente, detén la API y aplica una sola vez la migración 18 después de 16 y 17. En volúmenes nuevos, el Compose la aplica durante la inicialización.
+
+```powershell
+docker compose --env-file .env.integracion -p lesgo-finanzas-integracion stop api
+docker compose --env-file .env.integracion -p lesgo-finanzas-integracion exec -T postgres psql -U finanzas -d erp_local -v ON_ERROR_STOP=1 -f /sql/finanzas/18_postventa_validacion.sql
+```
+
+Configura las direcciones internas y las credenciales privadas antes de reiniciar la API. La prueba de integración usa PostgreSQL efímero y simuladores HTTP de RRHH y Postventa. [Contrato de Postventa](../../docs/CONTRATO_INTEGRACION_POSTVENTA.md)
+
 ## Datos de desarrollo
 ```powershell
 Get-Content -Raw database/local/sql/07_seeders.sql | docker exec -i finanzas-postgres-local psql -U erp_user -d erp_local -v ON_ERROR_STOP=1

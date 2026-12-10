@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Param, PipeTransform, Post, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, Injectable, Param, PipeTransform, Post, Query, Req, Res } from '@nestjs/common';
 import { CrearCuentaCobrarDto, CrearCuentaPagarDto, CrearOperacionDto, DecisionOperacionDto, FiltrosCuentaDto, FiltrosDashboardDto, FiltrosOperacionDto } from './finanzas-v2.dto';
 import { FinanzasV2Service } from './finanzas-v2.service';
 import { Public } from '../../auth/public.decorator';
@@ -9,6 +9,7 @@ import { OutboxService } from './outbox/outbox.service';
 import { IntegracionEcommerceService } from './ecommerce/integracion-ecommerce.service';
 import { IdempotenciaService } from './idempotencia/idempotencia.service';
 import { SolicitudPostventaDto } from './postventa/postventa.dto';
+type SolicitudFinanzas = { user: { id: number; origen?: 'rrhh' } };
 @Injectable()
 export class IdFinanzasPipe implements PipeTransform<string, string> {
   transform(value: string) {
@@ -67,6 +68,12 @@ export class FinanzasV2Controller {
   @Get('operaciones') operaciones(@Query() f: FiltrosOperacionDto) { return this.service.listarOperaciones(f); }
   @Roles(Role.ADMIN, Role.CAJERO)
   @Get('operaciones/:id') operacion(@Param('id', IdFinanzasPipe) id: string) { return this.service.obtenerOperacion(id); }
+  @Roles(Role.ADMIN)
+  @Get('operaciones/:id/revision-reembolso')
+  @Header('Cache-Control', 'no-store')
+  revisarReembolso(@Param('id', IdFinanzasPipe) id: string, @Req() req: SolicitudFinanzas) {
+    return this.service.revisarReembolso(id, req.user.origen === 'rrhh');
+  }
   @Roles(Role.ADMIN, Role.CAJERO)
   @Post('operaciones')
   async crearOperacion(@Body() d: CrearOperacionDto, @Res({ passthrough: true }) res: { status(code: number): unknown }) {
@@ -83,7 +90,7 @@ export class FinanzasV2Controller {
   }
   @Roles(Role.ADMIN)
   @Post('operaciones/:id/decision') @HttpCode(200)
-  decidir(@Param('id', IdFinanzasPipe) id: string, @Body() d: DecisionOperacionDto, @Req() req: { user: { id: number; origen?: 'rrhh' } }) {
+  decidir(@Param('id', IdFinanzasPipe) id: string, @Body() d: DecisionOperacionDto, @Req() req: SolicitudFinanzas) {
     return this.service.decidirOperacion(id, d, req.user.id, req.user.origen === 'rrhh');
   }
   @Roles(Role.ADMIN, Role.CAJERO)

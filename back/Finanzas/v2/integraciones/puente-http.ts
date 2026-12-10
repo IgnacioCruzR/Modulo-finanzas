@@ -6,10 +6,14 @@ export class PuenteHttp implements AdaptadorReferencia {
 
   async consultar(id: string): Promise<ResultadoReferencia> {
     const respuesta = await this.obtener(id);
-    return typeof respuesta === 'string' ? respuesta : respuesta.habilitada ? 'valida' : 'no_habilitada';
+    if (typeof respuesta === 'string') return respuesta;
+    if (respuesta.id !== id || typeof respuesta.habilitada !== 'boolean') {
+      throw new ServiceUnavailableException('Respuesta externa incompatible con el contrato.');
+    }
+    return respuesta.habilitada ? 'valida' : 'no_habilitada';
   }
 
-  protected async obtener(id: string): Promise<(Record<string, unknown> & { id: string; habilitada: boolean }) | FalloReferencia> {
+  protected async obtener(id: string): Promise<Record<string, unknown> | FalloReferencia> {
     const url = URL.parse(this.base);
     if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
       throw new ServiceUnavailableException('URL de integración inválida.');
@@ -41,10 +45,9 @@ export class PuenteHttp implements AdaptadorReferencia {
       throw new ServiceUnavailableException('Respuesta externa incompatible con el contrato.');
     }
     const body: unknown = await respuesta.json().catch(() => null);
-    if (!body || typeof body !== 'object' || !('id' in body) || body.id !== id
-      || !('habilitada' in body) || typeof body.habilitada !== 'boolean') {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
       throw new ServiceUnavailableException('Respuesta externa incompatible con el contrato.');
     }
-    return body as Record<string, unknown> & { id: string; habilitada: boolean };
+    return body as Record<string, unknown>;
   }
 }

@@ -45,8 +45,8 @@ export class IntegracionExternaService {
       if (resultado === 'inexistente') throw new HttpException({
         statusCode: 404, codigo: 'REEMBOLSO_NO_ENCONTRADO', message: 'La solicitud no existe en Postventa.',
       }, 404);
-      if (resultado === 'no_habilitada' || resultado.estado !== 'aprobado') throw new ConflictException({
-        statusCode: 409, codigo: 'REEMBOLSO_NO_APROBADO', message: 'La solicitud debe estar habilitada y aprobada por Postventa.',
+      if (resultado === 'no_habilitada') throw new ConflictException({
+        statusCode: 409, codigo: 'REEMBOLSO_NO_PENDIENTE', message: 'La solicitud debe estar Pendiente en Postventa.',
       });
       return resultado;
     } catch (error) {

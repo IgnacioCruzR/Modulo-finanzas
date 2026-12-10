@@ -50,7 +50,12 @@ test('un entorno real o una base compartida impide usar fixtures', async () => {
 });
 
 test('cada módulo selecciona su propio puente HTTP explícito', async t => {
-  const fetch = t.mock.method(globalThis, 'fetch', async url => json({ id: url.pathname.split('/').at(-1), habilitada: true }));
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    const id = url.pathname.split('/').at(-1);
+    if (url.pathname.startsWith('/reembolso/')) return json({ id: Number(id), id_venta: 3001, id_pedido: 9001,
+      monto: '25000.00', estado: 'Pendiente', motivo: 'Devolución', fecha_solicitud: '2026-12-08T15:00:00.000Z' });
+    return json({ id, habilitada: true });
+  });
   const valores = { INTEGRATION_MODE: 'http' };
   for (const [recurso, , clave] of modulos) valores[`${clave}_URL`] = `https://bridge.example/${recurso}/`;
   for (const [recurso, id] of modulos) await assert.rejects(() => crearServicio(valores).validar(recurso, id), estado(503));

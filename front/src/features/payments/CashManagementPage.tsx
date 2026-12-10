@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useFinanceSession } from '../../app/FinanceSession';
 import { FinanceLayout, type FinancePage } from '../../shared/layout/FinanceLayout';
-import { createCashMovement, decideCashMovement, listCashMovements, type MetodoPago } from './cash.api';
+import { createCashMovement, decideCashMovement, listCashMovements, revisarReembolso, type MetodoPago, type RevisionReembolso } from './cash.api';
 import { currentSession } from '../../shared/services/api/session';
 import { api, post } from '../../shared/services/api/client';
 import type {
@@ -89,6 +89,19 @@ function MovementDetails({
   onAuthorize: (movement: CashMovement) => void;
   onReject: (movement: CashMovement) => void;
 }) {
+  const requiereRevision = canDecide && movement.origin === 'Reembolsos' && movement.status === 'Pendiente';
+  const [revision, setRevision] = useState<RevisionReembolso | null>(null);
+  const [errorRevision, setErrorRevision] = useState('');
+  useEffect(() => {
+    if (!requiereRevision) return;
+    let vigente = true;
+    revisarReembolso(movement.id).then(
+      resultado => { if (vigente) setRevision(resultado); },
+      error => { if (vigente) setErrorRevision(error instanceof Error ? error.message : 'No se pudo consultar Postventa.'); },
+    );
+    return () => { vigente = false; };
+  }, [movement.id, requiereRevision]);
+
   return (
     <CashModal title={`Detalle de solicitud · ${movement.id}`} onClose={onClose}>
       <div className="movement-detail-badges"><OriginBadge origin={movement.origin} /><DirectionBadge direction={movement.direction} /><StatusBadge status={movement.status} /></div>
@@ -103,6 +116,10 @@ function MovementDetails({
         <div className="full-detail"><dt>Descripción / concepto</dt><dd>{movement.concept}</dd></div>
         <div className="full-detail"><dt>Respaldo informativo</dt><dd>{movement.supportDescription ?? 'No hay documentos adjuntos a esta operación.'}</dd></div>
         <div className="full-detail"><dt>Estado</dt><dd><StatusBadge status={movement.status} /></dd></div>
+        {requiereRevision && <div className="full-detail"><dt>Validación de Postventa</dt><dd>
+          {revision ? <>Pago {revision.id_pago} · Saldo reembolsable {currency.format(Number(revision.saldo_reembolsable))}<br />{revision.motivo}</>
+            : errorRevision ? <span role="alert">{errorRevision}</span> : <span role="status">Consultando Postventa…</span>}
+        </dd></div>}
         {movement.decision && <>
           <div><dt>Decisión</dt><dd>{movement.decision.status} · registrada</dd></div>
           <div><dt>Decidido por</dt><dd>{movement.decision.decidedBy}</dd></div>
@@ -114,7 +131,7 @@ function MovementDetails({
       <div className="cash-modal-actions">
         {movement.status === 'Pendiente' && canDecide ? <>
           <button type="button" className="cash-button danger-outline" onClick={() => onReject(movement)}>Rechazar solicitud</button>
-          <button type="button" className="cash-button success" onClick={() => onAuthorize(movement)}>Autorizar movimiento</button>
+          <button type="button" className="cash-button success" disabled={requiereRevision && !revision} onClick={() => onAuthorize(movement)}>Autorizar movimiento</button>
         </> : <button type="button" className="cash-button secondary" onClick={onClose}>Cerrar</button>}
       </div>
     </CashModal>
@@ -404,7 +421,7 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
         <p className="cash-security-note">Administrador 1 es un usuario de prueba local. Las decisiones se validan y registran en el backend.</p>
       </main>
 
-      {selectedMovement && <MovementDetails movement={selectedMovement} canDecide={canDecide} onClose={() => setSelectedMovement(null)} onAuthorize={beginAuthorization} onReject={beginRejection} />}
+      {selectedMovement && <MovementDetails key={selectedMovement.id} movement={selectedMovement} canDecide={canDecide} onClose={() => setSelectedMovement(null)} onAuthorize={beginAuthorization} onReject={beginRejection} />}
       {authorizationCandidate && <CashModal title="Aprobar y ejecutar operación" onClose={() => setAuthorizationCandidate(null)}>
         <div className="decision-summary"><div><span>ID</span><strong>{authorizationCandidate.id}</strong></div><div><span>Origen</span><strong>{authorizationCandidate.origin}</strong></div><div><span>Tipo</span><DirectionBadge direction={authorizationCandidate.direction} /></div><div><span>Monto</span><strong>{currency.format(authorizationCandidate.amount)}</strong></div></div>
         <p className="decision-copy">Vas a <strong>aprobar y ejecutar</strong> esta operación. Se registrará el movimiento y se actualizarán los saldos dentro de una misma transacción.</p>

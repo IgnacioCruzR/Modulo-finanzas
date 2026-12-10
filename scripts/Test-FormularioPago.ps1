@@ -23,7 +23,7 @@ try {
     Start-Sleep -Seconds 1
   }
   if (!$taskReady) { throw 'No inicio PostgreSQL efimero.' }
-  $taskSql = @('01_schema','02_operaciones','04_cuotas','06_modelo_central','08_integracion_compras','09_integracion_ecommerce','10_notificaciones_cobro','11_evento_inbox','12_reembolsos_postventa','13_idempotencia','14_integracion_rrhh') | ForEach-Object { "database/local/sql/$_.sql" }
+  $taskSql = @('01_schema','02_operaciones','04_cuotas','06_modelo_central','08_integracion_compras','09_integracion_ecommerce','10_notificaciones_cobro','11_evento_inbox','12_reembolsos_postventa','13_idempotencia','14_integracion_rrhh','18_postventa_validacion') | ForEach-Object { "database/local/sql/$_.sql" }
   foreach ($file in @($taskSql) + @('seeders_finanzas.sql')) {
     Get-Content -Raw -Encoding UTF8 $file | & docker exec -i $taskPg psql -U erp_user -d erp_local -v ON_ERROR_STOP=1 -q
     if ($LASTEXITCODE -ne 0) { throw "Fallo SQL: $file" }

@@ -12,12 +12,11 @@ function crearPuentePostventa(opciones = {}) {
     ['9101', { monto: 10 }], ['9103', { monto: 1 }], ['9104', { monto: 1 }],
     ['9201', { monto: 25000 }], ['9202', { monto: 100000 }], ['9203', { monto: 76000 }],
     ['9204', { monto: 50000 }], ['9205', { monto: 50000 }],
-    ['9206', { monto: 1000, id_pago: 'QA-PAGO-INEXISTENTE' }],
-    ['9207', { monto: 1000, id_venta: '7008', id_pedido: '97008', id_pago: clavePago(7008) }],
-    ['9208', { monto: 1000, id_pedido: '97008' }], ['9209', { monto: 1000, estado: 'pendiente' }],
-    ['9211', { monto: 9500 }], ['9212', { monto: 1000, id: '999' }], ['9213', { monto: 1.5 }],
-    ['9214', { monto: 1000, moneda: 'USD' }], ['9215', { monto: 1000, habilitada: false }],
-    ['9216', { monto: 1000, id_venta: '7008' }],
+    ['9206', { monto: 1000, id_venta: 7088, id_pedido: 97088 }],
+    ['9207', { monto: 1000, id_venta: 7008, id_pedido: 97008 }],
+    ['9208', { monto: 1000, id_pedido: 97008 }], ['9209', { monto: 1000, estado: 'Rechazado' }],
+    ['9211', { monto: 9500 }], ['9212', { monto: 1000, id: 999 }], ['9213', { monto: 1.5 }],
+    ['9215', { monto: 1000, estado: 'Aprobado' }], ['9216', { monto: 1000, id_venta: 7008 }],
   ]);
   return createServer(async (req, res) => {
     const idResolucion = /^\/api\/postventa\/reembolsos\/(\d+)\/notificacion-finanzas$/.exec(req.url)?.[1];
@@ -40,18 +39,18 @@ function crearPuentePostventa(opciones = {}) {
     const venta = Number(id) < 9200 ? 7006 : 7007;
     const monto = opciones.formulario && id === '9001' ? 1000 : detalle.monto;
     res.end(JSON.stringify({
-      id, habilitada: true, id_venta: String(venta), id_pedido: String(90000 + venta), id_pago: clavePago(venta),
-      moneda: 'CLP', estado: 'aprobado', motivo: 'Devolución de producto', fecha_solicitud: fecha, ...detalle, monto,
+      id: Number(id), id_venta: venta, id_pedido: 90000 + venta,
+      estado: 'Pendiente', motivo: 'Devolución de producto', fecha_solicitud: fecha, ...detalle, monto: monto.toFixed(2),
     }));
   });
 }
 
-async function prepararPagoPostventa(base, venta = 7006, metodo_pago = 'tarjeta') {
+async function prepararPagoPostventa(base, venta = 7006, metodo_pago = 'tarjeta', id_pago = clavePago(venta)) {
   const response = await fetch(base + '/integracion/ecommerce/cobros', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.FINANZAS_TEST_TOKEN}` },
     body: JSON.stringify({ id_evento: randomUUID(), fuente: 'ecommerce', tipo: 'cobro.confirmado', version: 1, fecha,
-      datos: { id_venta: venta, id_pedido: 90000 + venta, id_cliente: 55, id_pago: clavePago(venta), monto_total: 100000,
-        metodo_pago, estado_pago: 'pagada', fecha_confirmacion: fecha, referencia_transaccion: `TRX-${venta}` } }),
+      datos: { id_venta: venta, id_pedido: 90000 + venta, id_cliente: 55, id_pago, monto_total: 100000,
+        metodo_pago, estado_pago: 'pagada', fecha_confirmacion: fecha, referencia_transaccion: `TRX-${id_pago}` } }),
   });
   const body = await response.json();
   assert.equal(response.status, 201, JSON.stringify(body));
