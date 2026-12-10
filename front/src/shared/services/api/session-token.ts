@@ -1,4 +1,5 @@
 const sessionKey = 'lesgo-finanzas-token';
+const listeners = new Set<() => void>();
 
 export function receiveFinanceToken() {
   const hash = new URLSearchParams(window.location.hash.slice(1));
@@ -16,4 +17,10 @@ export function financeToken() {
 
 export function clearFinanceToken() {
   sessionStorage.removeItem(sessionKey);
+  listeners.forEach(listener => listener());
+}
+
+export function subscribeFinanceToken(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
 }

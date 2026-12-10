@@ -1,5 +1,6 @@
 import { ForbiddenException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
 import { Role } from './roles.enum';
 
 type RolesRrhh = { role?: unknown; roles?: unknown };
@@ -9,6 +10,8 @@ function rolesVigentes(cuenta: RolesRrhh): unknown[] {
 }
 
 export class RrhhClient {
+  private readonly jwt = new JwtService();
+
   constructor(private readonly config: ConfigService) {}
 
   get habilitado() {
@@ -16,6 +19,21 @@ export class RrhhClient {
   }
 
   async verificarSesion(token: string) {
+    const secreto = this.config.get<string>('JWT_SECRET');
+    if (!secreto) throw this.noDisponible();
+    const sesionInvalida = () => new UnauthorizedException('Sesión de RRHH inválida o expirada.');
+    let payload: { sub?: unknown; employeeId?: unknown; source?: unknown; iat?: unknown; exp?: unknown };
+    try {
+      payload = await this.jwt.verifyAsync(token, { secret: secreto, algorithms: ['HS256'], maxAge: '8h' });
+    } catch {
+      throw sesionInvalida();
+    }
+    const { sub, employeeId, source, iat, exp } = payload;
+    if (typeof sub !== 'number' || !Number.isSafeInteger(sub) || sub < 1 || employeeId !== sub
+      || source !== 'db' || !Number.isSafeInteger(iat) || !Number.isSafeInteger(exp)) {
+      throw sesionInvalida();
+    }
+
     const acceso = await this.consultarConSesion('/auth/modules/finanzas/access', token);
     if (acceso.moduleId !== 'finanzas' || acceso.allowed !== true) throw this.noDisponible();
 
@@ -24,20 +42,19 @@ export class RrhhClient {
     const cuenta = tablero.account as (RolesRrhh & {
       source?: unknown; id?: unknown; employeeId?: unknown; username?: unknown; inactive?: boolean;
     }) | undefined;
-    if (cuenta?.source !== 'db' || typeof cuenta.id !== 'number' || !Number.isSafeInteger(cuenta.id)
-      || cuenta.id < 1 || cuenta.employeeId !== cuenta.id || typeof cuenta.username !== 'string' || !cuenta.username
-      || cuenta.inactive === true) {
+    if (cuenta?.source !== 'db' || cuenta.id !== sub || cuenta.employeeId !== sub
+      || typeof cuenta.username !== 'string' || !cuenta.username || cuenta.inactive === true) {
       throw new UnauthorizedException('Vuelve al portal LESGO, cierra sesión e inicia con el correo y la contraseña de una cuenta de empleado activa con acceso a Finanzas.');
     }
     let roles = rolesVigentes(cuenta);
     // RRHH puede devolver inactive=false para el Administrador aunque su cuenta esté inactiva.
     // Las versiones anteriores que omiten inactive rechazan las cuentas inactivas al verificar el JWT.
     if (roles.includes('Administrador') && cuenta.inactive === false) {
-      roles = await this.rolesAdministradorActivo(cuenta.id, token);
+      roles = await this.rolesAdministradorActivo(sub, token);
     }
     return {
-      id: cuenta.id,
-      sub: cuenta.id,
+      id: sub,
+      sub,
       username: cuenta.username,
       email: cuenta.username,
       role: roles.some(rol => rol === 'Administrador' || rol === 'JEFE_FINANZAS') ? Role.ADMIN : Role.CAJERO,

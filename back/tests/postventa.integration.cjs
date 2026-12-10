@@ -29,7 +29,7 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
   const apiKey = randomUUID().replaceAll('-', '');
   const claveRrhh = randomUUID();
   const secretoCallback = randomUUID();
-  const identidad = { sub: 1, employeeId: 1, source: 'db', role: 'Administrador', roles: ['Administrador'] };
+  const identidad = { sub: 1, employeeId: 1, source: 'db', username: 'qa', role: 'Administrador', roles: ['Administrador'] };
   const token = jwt.sign(identidad, secretoJwt, { algorithm: 'HS256', expiresIn: '8h' });
   const vencido = jwt.sign(identidad, secretoJwt, { algorithm: 'HS256', expiresIn: -1 });
   let roles = ['Administrador'];
@@ -110,7 +110,8 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   await app.listen(0, '127.0.0.1');
-  const base = (await app.getUrl()) + '/api/finanzas';
+  const api = await app.getUrl();
+  const base = api + '/api/finanzas';
   const bearer = Authorization => ({ Authorization: 'Bearer ' + Authorization });
   const clave = { 'X-Api-Key': apiKey };
   const req = async (path, body, auth = bearer(token)) => {
@@ -154,6 +155,10 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
   });
 
   await t.test('Administrador y JEFE_FINANZAS administran Outbox con los permisos vigentes', async () => {
+    const sesion = await fetch(api + '/api/auth/me', { headers: bearer(token) });
+    assert.equal(sesion.status, 200);
+    assert.equal(sesion.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await sesion.json(), { id: 1, username: 'qa', role: 'ADMIN' });
     assert.equal((await esperar(req('/sesion'), 200)).role, 'ADMIN');
     await esperar(req('/eventos?destinatario=ventas'), 200);
     await esperar(req('/eventos/resumen'), 200);
@@ -177,6 +182,8 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
   await t.test('rechaza sesiones vencidas, cuentas inactivas y acceso revocado con el mismo JWT', async () => {
     const op = (await esperar(recibir(evento(9201, 25000)), 200)).resultado;
     const antes = await estado();
+    assert.equal((await fetch(api + '/api/auth/me')).status, 401);
+    assert.equal((await fetch(api + '/api/auth/me', { headers: bearer(vencido) })).status, 401);
     await esperar(revision(op.id_operacion, bearer(vencido)), 401);
     await esperar(aprobar(op.id_operacion, bearer(vencido)), 401);
     await esperar(rechazar(op.id_operacion, bearer(vencido)), 401);
