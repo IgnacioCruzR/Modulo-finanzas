@@ -262,7 +262,7 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
   }
 
   async function confirmAuthorization() {
-    if (!authorizationCandidate || saving) return;
+    if (!canDecide || !authorizationCandidate || saving) return;
     setSaving(true);
     try {
       await decideCashMovement(authorizationCandidate.id, 'Autorizado', '', manualMethod);
@@ -278,7 +278,7 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
 
   async function confirmRejection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!rejectionCandidate || saving) return;
+    if (!canDecide || !rejectionCandidate || saving) return;
     if (!rejectionReason.trim()) {
       setReasonError('Ingresa un motivo para rechazar esta solicitud.');
       return;
@@ -422,13 +422,13 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
       </main>
 
       {selectedMovement && <MovementDetails key={selectedMovement.id} movement={selectedMovement} canDecide={canDecide} onClose={() => setSelectedMovement(null)} onAuthorize={beginAuthorization} onReject={beginRejection} />}
-      {authorizationCandidate && <CashModal title="Aprobar y ejecutar operación" onClose={() => setAuthorizationCandidate(null)}>
+      {canDecide && authorizationCandidate && <CashModal title="Aprobar y ejecutar operación" onClose={() => setAuthorizationCandidate(null)}>
         <div className="decision-summary"><div><span>ID</span><strong>{authorizationCandidate.id}</strong></div><div><span>Origen</span><strong>{authorizationCandidate.origin}</strong></div><div><span>Tipo</span><DirectionBadge direction={authorizationCandidate.direction} /></div><div><span>Monto</span><strong>{currency.format(authorizationCandidate.amount)}</strong></div></div>
         <p className="decision-copy">Vas a <strong>aprobar y ejecutar</strong> esta operación. Se registrará el movimiento y se actualizarán los saldos dentro de una misma transacción.</p>
         <label className="manual-field"><span>Método para ejecutar <b>*</b></span><select value={manualMethod} onChange={event => setManualMethod(event.target.value as MetodoPago)}>{['efectivo','transferencia','tarjeta','simulado'].map(method => <option key={method}>{method}</option>)}</select></label>
         <div className="cash-modal-actions"><button className="cash-button secondary" type="button" onClick={() => setAuthorizationCandidate(null)}>Cancelar</button><button className="cash-button success" type="button" disabled={saving} onClick={confirmAuthorization}>Aprobar y ejecutar</button></div>
       </CashModal>}
-      {rejectionCandidate && <CashModal title="Rechazar solicitud" onClose={() => { setRejectionCandidate(null); setReasonError(''); }}>
+      {canDecide && rejectionCandidate && <CashModal title="Rechazar solicitud" onClose={() => { setRejectionCandidate(null); setReasonError(''); }}>
         <div className="decision-summary"><div><span>ID</span><strong>{rejectionCandidate.id}</strong></div><div><span>Origen</span><strong>{rejectionCandidate.origin}</strong></div><div><span>Tipo</span><DirectionBadge direction={rejectionCandidate.direction} /></div><div><span>Monto</span><strong>{currency.format(rejectionCandidate.amount)}</strong></div></div>
         <form onSubmit={confirmRejection} noValidate><label className="rejection-reason"><span>Motivo del rechazo <b>*</b></span><textarea rows={4} maxLength={500} value={rejectionReason} onChange={(event) => { setRejectionReason(event.target.value); setReasonError(''); }} placeholder="Indica por qué no se autoriza esta solicitud" aria-invalid={Boolean(reasonError)} aria-describedby={reasonError ? 'reject-reason-error' : undefined} />{reasonError && <small id="reject-reason-error">{reasonError}</small>}</label><p className="decision-copy">El rechazo se guardará en el historial. No generará un movimiento de caja.</p><div className="cash-modal-actions"><button className="cash-button secondary" type="button" onClick={() => { setRejectionCandidate(null); setReasonError(''); }}>Cancelar</button><button className="cash-button danger" type="submit">Confirmar rechazo</button></div></form>
       </CashModal>}

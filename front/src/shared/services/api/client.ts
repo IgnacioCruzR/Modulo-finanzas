@@ -4,6 +4,7 @@ import { financeToken } from './session-token';
 // y en desarrollo (npm run dev) lo hace el proxy de vite.config.ts.
 import { currentSession, setSession } from './session';
 const BASE = '/api/finanzas';
+export const rrhhAccessEvent = 'finanzas-rrhh-acceso';
  
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -14,10 +15,11 @@ export class ApiError extends Error {
  
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
+  const tokenRrhh = financeToken();
   try {
     const headers = new Headers(init.headers);
     headers.set('Content-Type', 'application/json');
-    const token = financeToken() ?? currentSession()?.access_token;
+    const token = tokenRrhh ?? currentSession()?.access_token;
     if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
     response = await fetch(`${BASE}${path}`, {
       ...init,
@@ -28,7 +30,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status === 401) setSession(null);
+    if (tokenRrhh && path !== '/sesion' && [401, 403].includes(response.status)) {
+      window.dispatchEvent(new Event(rrhhAccessEvent));
+    } else if (!tokenRrhh && response.status === 401) setSession(null);
     // Nest devuelve `message` como texto (reglas de negocio) o como arreglo (errores del DTO).
     const message = (body as { message?: string | string[] } | null)?.message;
     throw new ApiError(response.status, (Array.isArray(message) ? message.join(' ') : message) ?? 'No se pudo completar la operación.');
