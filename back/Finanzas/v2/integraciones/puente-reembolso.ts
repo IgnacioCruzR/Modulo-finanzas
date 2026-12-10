@@ -10,8 +10,8 @@ function esId(valor: unknown): valor is string {
 }
 
 export class PuenteReembolso extends PuenteHttp implements AdaptadorReferencia<ReembolsoPostventa> {
-  async consultarDetalle(id: string): Promise<ReembolsoPostventa | FalloReferencia> {
-    const respuesta = await this.obtener(id);
+  async consultarDetalle(id: string, token: string): Promise<ReembolsoPostventa | FalloReferencia> {
+    const respuesta = await this.obtener(id, token);
     if (typeof respuesta === 'string') return respuesta;
     if (!respuesta.habilitada) return 'no_habilitada';
     const { id_venta, id_pedido, id_pago, monto, moneda, estado, motivo, fecha_solicitud } = respuesta;

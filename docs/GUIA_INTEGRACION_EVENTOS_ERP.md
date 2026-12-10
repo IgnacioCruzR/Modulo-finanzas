@@ -11,7 +11,7 @@ El sobre `EventoErp` contiene `id_evento` (UUID), `fuente`, `tipo`, `version` (e
 | `ecommerce/cobro.confirmado` | 1 | `datos.id_pago` | Operativo en local. Tarjeta registra el ingreso con el autorizador de sistema. Transferencia queda pendiente de una decisión financiera. |
 | `compras/factura.validada` | 1 | `datos.id_factura_compras` | Operativo en local. Registra la factura y la vincula con una cuenta por pagar. |
 | `compras/pago.solicitado` | 1 | `datos.referencia_externa` en Compras | Operativo en local. Crea una operación pendiente de decisión financiera. |
-| `postventa/reembolso.solicitado` | 1 | `datos.id_reembolso` | Operativo en local. Verifica la aprobación y el ingreso original y reserva saldo para una operación pendiente. Comparte idempotencia con `POST /api/finanzas/operaciones`. |
+| `postventa/reembolso.solicitado` | 1 | `datos.id_reembolso` | Registra una solicitud pendiente de validación sin reservar saldo. Comparte idempotencia con `POST /api/finanzas/operaciones`. |
 
 Finanzas emite `finanzas/pago.solicitado/1`, `finanzas/pago.rechazado/1` y `finanzas/pago.ejecutado/1` por el Outbox. Sus destinatarios son `compras`, `ventas` y `postventa`, según el origen de la operación. [Contratos y ejemplos completos de salida](CONTRATO_EVENTOS_ERP.md#catálogo)
 
@@ -145,7 +145,7 @@ Primero enviar la factura validada. Después pedir el pago de una factura regist
 
 ### Postventa
 
-Enviar el evento después de confirmar el cobro de tarjeta del ejemplo. La primera recepción crea una operación pendiente, reserva 25000 CLP y registra `finanzas/pago.solicitado` para Postventa. El reenvío equivalente devuelve la operación existente. Solo una decisión financiera aprobada genera un egreso. [Contrato confirmado con Postventa](CONTRATO_INTEGRACION_POSTVENTA.md)
+La primera recepción crea una operación pendiente de validar por 25000 CLP y registra `finanzas/pago.solicitado` sin reservar saldo. El reenvío equivalente devuelve la operación existente. La aprobación requiere una sesión de RRHH y una validación vigente del cobro original antes de registrar el egreso. [Contrato de Postventa](CONTRATO_INTEGRACION_POSTVENTA.md)
 
 `reembolso.json`
 

@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ForbiddenException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { AdaptadorReferencia, FalloReferencia, ResultadoReferencia } from './adaptador-referencia';
 
 export class PuenteHttp implements AdaptadorReferencia {
@@ -9,7 +9,7 @@ export class PuenteHttp implements AdaptadorReferencia {
     return typeof respuesta === 'string' ? respuesta : respuesta.habilitada ? 'valida' : 'no_habilitada';
   }
 
-  protected async obtener(id: string): Promise<(Record<string, unknown> & { id: string; habilitada: boolean }) | FalloReferencia> {
+  protected async obtener(id: string, token?: string): Promise<(Record<string, unknown> & { id: string; habilitada: boolean }) | FalloReferencia> {
     const url = URL.parse(this.base);
     if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
       throw new ServiceUnavailableException('URL de integración inválida.');
@@ -19,7 +19,7 @@ export class PuenteHttp implements AdaptadorReferencia {
     let respuesta: Response;
     try {
       respuesta = await fetch(url, {
-        headers: { Accept: 'application/json' },
+        headers: token ? { Accept: 'application/json', Authorization: `Bearer ${token}` } : { Accept: 'application/json' },
         redirect: 'error',
         signal: AbortSignal.timeout(this.timeoutMs),
       });
@@ -29,6 +29,8 @@ export class PuenteHttp implements AdaptadorReferencia {
 
     if (respuesta.status !== 200) {
       void respuesta.body?.cancel().catch(() => undefined);
+      if (token && respuesta.status === 401) throw new UnauthorizedException('Postventa rechazó la sesión de RRHH.');
+      if (token && respuesta.status === 403) throw new ForbiddenException('La sesión no permite consultar el reembolso en Postventa.');
       if (respuesta.status === 400) return 'invalida';
       if (respuesta.status === 404) return 'inexistente';
       if (respuesta.status === 409) return 'no_habilitada';

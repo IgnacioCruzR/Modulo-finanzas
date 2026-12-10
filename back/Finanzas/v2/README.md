@@ -54,7 +54,7 @@ Los consumidores deben actualizar rutas, id_operacion, fecha_ejecucion y estados
 | `ecommerce/cobro.confirmado` | Integración E-Commerce | La tarjeta registra el ingreso con el autorizador de sistema configurado. La transferencia queda pendiente. |
 | `compras/factura.validada` | Integración Compras | Registra la factura y la vincula con su cuenta por pagar. |
 | `compras/pago.solicitado` | Integración Compras | Crea una solicitud pendiente de decisión financiera. |
-| `postventa/reembolso.solicitado` | Integración Postventa | Valida el caso comercial y el ingreso original. Reserva el saldo y registra una operación pendiente una sola vez por `id_reembolso`. |
+| `postventa/reembolso.solicitado` | Integración Postventa | Registra una operación pendiente de validación sin reservar saldo, una sola vez por `id_reembolso`. |
 
 Las entradas habilitadas devuelven `{ id_evento, resultado }` con `201` tras el commit de una creación o `200` al recuperar un resultado equivalente. Un formato inválido recibe `400 FORMATO_INVALIDO` y una combinación desconocida recibe `400 EVENTO_NO_SOPORTADO`. Los conflictos reciben `409`. Las dependencias externas indisponibles reciben `503`. E-Commerce conserva sus códigos de negocio. El límite del parser devuelve `413` y un medio incompatible devuelve `415`. [ADR del transporte](../../../docs/ADR_TRANSPORTE_EVENTOS_ERP.md#propuesta-de-recepción-común)
 
@@ -139,7 +139,7 @@ módulo también en local, manteniendo los fixtures en los demás recursos.
 
 Los contratos nativos y los puntos pendientes están en el
 [modelo y auditoría de integraciones](../../../docs/MODELO_CENTRAL.md#contratos-observados-y-pendientes).
-Los reembolsos requieren la migración 12. La recepción directa en `POST /api/finanzas/integracion/postventa/reembolsos` también requiere la migración 13. Las altas por evento ERP y por `/api/finanzas/operaciones` consultan la URL base de Postventa. Configura el Outbox con la URL de notificación para enviar la resolución. [Contrato de Postventa](../../../docs/CONTRATO_INTEGRACION_POSTVENTA.md)
+Los reembolsos requieren las migraciones 12 y 18. La recepción directa en `POST /api/finanzas/integracion/postventa/reembolsos` también requiere la migración 13. La jefatura consulta Postventa con su sesión vigente de RRHH al revisar y nuevamente al aprobar. [Contrato de Postventa](../../../docs/CONTRATO_INTEGRACION_POSTVENTA.md)
 Las pruebas unitarias se ejecutan con `npm run test:integraciones --prefix back`.
 
 Ver [modelo y migración](../../../docs/MODELO_CENTRAL.md).

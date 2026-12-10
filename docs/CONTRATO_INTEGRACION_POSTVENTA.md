@@ -1,10 +1,10 @@
 # Contrato de reembolsos Postventa–Finanzas v1
 
-Postventa mantiene una solicitud por caso. Finanzas vincula la solicitud al ingreso original, reserva saldo y registra una operación pendiente de decisión financiera. Cada solicitud debe ser parcial respecto del ingreso original.
+Postventa mantiene una solicitud por caso. Finanzas registra una operación pendiente de validación sin vincularla al cobro ni reservar saldo. Cada solicitud debe ser parcial respecto del ingreso original.
 
 ## Solicitud enviada por Postventa
 
-Enviar `POST /api/finanzas/integracion/postventa/reembolsos` con `Content-Type: application/json` y un JWT autorizado con rol `ADMIN`. Se requieren las migraciones 12 y 13. Este flujo usa el cobro registrado en Finanzas como respaldo de la solicitud.
+Enviar `POST /api/finanzas/integracion/postventa/reembolsos` con `Content-Type: application/json` y una sesión de jefatura de Finanzas. Se requieren las migraciones 12, 13 y 18.
 
 ```json
 {
@@ -18,11 +18,13 @@ Enviar `POST /api/finanzas/integracion/postventa/reembolsos` con `Content-Type: 
 }
 ```
 
-`id` identifica el reembolso en Postventa. Venta y pedido deben identificar un único cobro registrado y ejecutado. El monto debe representar pesos chilenos enteros y positivos. Finanzas devuelve `201` al crear la operación, `200` con su estado vigente al repetir una solicitud equivalente y `409 ID_REEMBOLSO_REUTILIZADO` si el mismo ID llega con datos diferentes. Usar una de las vías de recepción para cada ID de reembolso.
+`id` identifica el reembolso en Postventa. El monto debe representar pesos chilenos enteros y positivos. Finanzas devuelve `201` al crear la operación con `validacion_reembolso: "pendiente"`, `200` con su estado vigente al repetir una solicitud equivalente y `409 ID_REEMBOLSO_REUTILIZADO` si el mismo ID llega con datos diferentes. Usar una de las vías de recepción para cada ID de reembolso.
 
-## Consulta para el evento ERP y la solicitud desde Finanzas
+## Consulta durante la revisión y la aprobación
 
-`GET /api/postventa/reembolsos/:id_reembolso` responde `200 application/json`. Configurar `INTEGRATION_REEMBOLSO_ADAPTER=http-bridge` y `INTEGRATION_REEMBOLSO_URL` con la URL base terminada en `/api/postventa/reembolsos`. El adaptador agrega el ID y usa `INTEGRATION_TIMEOUT_MS`.
+La revisión administrativa usa `GET /api/finanzas/operaciones/:id_operacion/revision-reembolso`. Finanzas consulta `GET /api/postventa/reembolsos/:id_reembolso` con `Authorization: Bearer <JWT de RRHH>` y devuelve el detalle validado más `saldo_reembolsable`. La consulta no reserva saldo. La aprobación vuelve a consultar Postventa, aunque la revisión haya sido correcta. Ambas solicitudes verifican la jefatura vigente en RRHH. El JWT se usa en memoria durante la solicitud y se excluye de Inbox, Outbox, base de datos y logs.
+
+Postventa debe aceptar el JWT compartido HS256 para usuarios con permiso vigente, y responder `200 application/json` en este formato. En la red Docker `erp`, configura `RRHH_API_URL=http://rrhh-backend:3000`, `INTEGRATION_REEMBOLSO_ADAPTER=http-bridge` e `INTEGRATION_REEMBOLSO_URL=http://postventa-api:3000/api/postventa/reembolsos`. El adaptador agrega el ID, aplica `INTEGRATION_TIMEOUT_MS` y rechaza redirecciones. Configura las claves en el `.env` privado.
 
 ```json
 {
@@ -43,15 +45,15 @@ Finanzas exige el ID solicitado, `habilitada: true`, `estado: "aprobado"` y un m
 
 ## Recepción y decisión financiera
 
-Enviar `postventa/reembolso.solicitado/1` a `POST /api/finanzas/integracion/eventos` con la `X-Api-Key` de Postventa. `POST /api/finanzas/operaciones` conserva el cuerpo plano y la autenticación JWT de usuario. Ambas rutas responden `201` al crear y `200` al repetir una solicitud equivalente. Usar `POST /api/finanzas/operaciones/:id_operacion/decision` para aprobar o rechazar con los permisos vigentes. La recepción solo reserva saldo. [Autenticación de servicios](AUTENTICACION_SERVICIOS_ERP.md) · [Ejemplo del evento](GUIA_INTEGRACION_EVENTOS_ERP.md#postventa)
+Enviar `postventa/reembolso.solicitado/1` a `POST /api/finanzas/integracion/eventos` con la `X-Api-Key` de Postventa. `POST /api/finanzas/operaciones` conserva el cuerpo plano y la autenticación JWT de usuario. Ambas rutas responden `201` al crear y `200` al repetir una solicitud equivalente. Usar `POST /api/finanzas/operaciones/:id_operacion/decision` con una sesión vigente de jefatura de RRHH para decidir. [Autenticación de servicios](AUTENTICACION_SERVICIOS_ERP.md) · [Ejemplo del evento](GUIA_INTEGRACION_EVENTOS_ERP.md#postventa)
 
-La migración 12 vincula la operación al cobro y hace único `id_reembolso` en Finanzas. El reenvío conserva monto, método solicitado y descripción opcional. La descripción es una nota financiera y, cuando se omite, se usa el motivo de Postventa. El UUID se deduplica por Inbox en la ruta común. Un UUID nuevo con la misma clave de negocio recupera el estado vigente. El cambio de método al aprobar conserva la huella de la solicitud original.
+Las migraciones 12 y 18 mantienen un único `id_reembolso` en Finanzas. El reenvío conserva monto, método solicitado y descripción opcional. El UUID se deduplica por Inbox en la ruta común. Un UUID nuevo con la misma clave de negocio recupera el estado vigente. El cambio de método al aprobar conserva la huella de la solicitud original.
 
-La reserva y la aprobación bloquean el cobro original y comprueban que la solicitud sea estrictamente menor que el ingreso y que la suma de reembolsos pendientes y ejecutados no lo supere. Un rechazo libera la reserva al confirmar. [Migración 12](../database/local/sql/12_reembolsos_postventa.sql)
+Al aprobar, PostgreSQL bloquea el cobro original y comprueba que la solicitud sea estrictamente menor que el ingreso y que la suma de reembolsos vinculados pendientes y ejecutados no lo supere. La vinculación y el egreso comparten una transacción. Un rechazo conserva el historial y libera cualquier reserva anterior a la migración 18. [Migración 18](../database/local/sql/18_postventa_validacion.sql)
 
 ## Notificación de la resolución
 
-El publicador arranca deshabilitado. Una vez confirmado el receptor de Postventa, configura `OUTBOX_PUBLICADOR_ENABLED=true`, `OUTBOX_SECRETO` para la firma y `OUTBOX_POSTVENTA_URL` en `.env.integracion`. Por ejemplo, si Postventa usa el puerto `5180` del mismo PC, la URL desde Docker es `http://host.docker.internal:5180/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas`. Con la API de Finanzas iniciada directamente en el host, usa `127.0.0.1` y el puerto pactado. Conserva `{id_reembolso}` literal en la configuración. Finanzas lo sustituye por el ID de Postventa cuando envía la decisión confirmada. [Procedimiento de prueba conjunta](CIERRE_INTEGRACION_ERP.md#procedimiento-para-la-sesión-conjunta)
+El publicador arranca deshabilitado. Una vez acordada la autenticación del receptor, configura `OUTBOX_PUBLICADOR_ENABLED=true`, `OUTBOX_SECRETO` para la firma `X-Finanzas-Firma` y `OUTBOX_POSTVENTA_URL=http://postventa-api:3000/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas` en `.env.integracion`. La firma del callback y `ERP_API_KEY_POSTVENTA` son credenciales independientes de la sesión de RRHH. Conserva `{id_reembolso}` literal en la URL. [Procedimiento de prueba conjunta](CIERRE_INTEGRACION_ERP.md#procedimiento-para-la-sesión-conjunta)
 
 ```json
 {
@@ -68,12 +70,13 @@ Finanzas envía `aprobado` después de registrar el egreso. `Pago confirmado` in
 | HTTP | Códigos destacados |
 |---|---|
 | `400` | `MONTO_REEMBOLSO_INVALIDO`, `REFERENCIA_REEMBOLSO_INVALIDA` o error de formato del sobre. |
+| `401` / `403` | Sesión vencida o permisos insuficientes según RRHH o Postventa. |
 | `404` | `REEMBOLSO_NO_ENCONTRADO` o `PAGO_ORIGINAL_NO_ENCONTRADO`. |
-| `409` | `PAGO_ORIGINAL_AMBIGUO`, `REEMBOLSO_NO_APROBADO`, `MONTO_REEMBOLSO_INCONSISTENTE`, `REFERENCIAS_REEMBOLSO_INCONSISTENTES`, `PAGO_ORIGINAL_NO_EJECUTADO`, `REEMBOLSO_TOTAL_NO_ADMITIDO`, `SALDO_REEMBOLSABLE_INSUFICIENTE`, `REEMBOLSO_HISTORICO_SIN_VINCULO`, `ID_REEMBOLSO_REUTILIZADO` o `ID_EVENTO_REUTILIZADO`. |
-| `503` | `REEMBOLSO_NO_VERIFICABLE` por fallo de Postventa o respuesta incompatible, o `REEMBOLSO_NO_CONFIGURADO` si falta la migración 12. |
+| `409` | `REEMBOLSO_NO_APROBADO`, `MONTO_REEMBOLSO_INCONSISTENTE`, `REFERENCIAS_REEMBOLSO_INCONSISTENTES`, `PAGO_ORIGINAL_NO_EJECUTADO`, `REEMBOLSO_TOTAL_NO_ADMITIDO`, `SALDO_REEMBOLSABLE_INSUFICIENTE`, `REEMBOLSO_HISTORICO_SIN_VINCULO`, `ID_REEMBOLSO_REUTILIZADO` o `ID_EVENTO_REUTILIZADO`. |
+| `503` | RRHH indisponible, `REEMBOLSO_NO_VERIFICABLE` por fallo de Postventa o respuesta incompatible, o `REEMBOLSO_NO_CONFIGURADO` si falta la migración 18. |
 
 ## Límites conocidos
 
 - **Unicidad por caso.** El contrato de consulta expone `id_reembolso` y carece de un `id_caso`. Finanzas garantiza una operación por `id_reembolso`. Postventa aplica la regla por caso. Para verificarla de manera independiente hace falta que Postventa confirme la relación unívoca entre caso y reembolso o exponga el identificador del caso. Una venta o un pago pueden tener más de un caso.
-- **Historial previo.** La migración preserva las operaciones existentes. Si encuentra IDs duplicados, detiene la aplicación para conciliación. Los reembolsos pendientes o ejecutados sin cobro vinculado bloquean nuevas reservas y aprobaciones hasta que se concilien sus referencias mediante una migración de datos revisada. Los rechazos financieros pueden cerrar solicitudes históricas pendientes. La reversa exige que el historial de vínculos esté vacío.
+- **Historial previo.** Aplica `18_postventa_validacion.sql` después de 16 y 17. La migración conserva los vínculos y estados existentes. Los reembolsos históricos sin huella ni vínculo aún requieren conciliación antes de ejecutar un egreso. Las altas directas previas con vínculo también consultan Postventa al aprobar.
 - **Pruebas.** El contrato se comprueba con un simulador HTTP local y PostgreSQL efímero.

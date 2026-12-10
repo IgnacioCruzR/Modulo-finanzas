@@ -31,6 +31,12 @@ export function toMovement(o: OperacionApi): CashMovement {
   };
 }
 const obtener = (id: string) => api<OperacionApi>('/operaciones/' + encodeURIComponent(id));
+export interface RevisionReembolso {
+  id_pago: string;
+  saldo_reembolsable: string;
+  motivo: string;
+}
+export const revisarReembolso = (id: string) => api<RevisionReembolso>('/operaciones/' + encodeURIComponent(id) + '/revision-reembolso');
 export async function listCashMovements(): Promise<CashMovement[]> {
   const operaciones = await api<OperacionApi[]>('/operaciones');
   return Promise.all(operaciones.map(async o => toMovement(o.estado === 'pendiente' ? o : await obtener(o.id_operacion))));

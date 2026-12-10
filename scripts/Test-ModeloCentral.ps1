@@ -68,7 +68,9 @@ try {
   Invoke-TaskSql erp_local 'database/local/sql/13_idempotencia.sql'
   Invoke-TaskSql erp_local 'database/local/sql/14_integracion_rrhh.sql'
   Invoke-TaskSql erp_local 'database/local/sql/17_outbox_reservas.sql'
+  Invoke-TaskSql erp_local 'database/local/sql/18_postventa_validacion.sql'
   Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local outbox_qa
+  Invoke-TaskDocker exec $taskPg createdb -U erp_user -T erp_local postventa_sso_qa
   Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SCHEMA=finanzas -e APP_ENV=local -e MOCK_AUTH_ENABLED=true -e INTEGRATION_MODE=local-fixtures -e INTEGRATION_REEMBOLSO_ADAPTER=http-bridge -e INTEGRATION_REEMBOLSO_URL=http://127.0.0.1:3081/api/postventa/reembolsos -e "JWT_SECRET=$taskJwt" -e ECOMMERCE_AUTORIZADOR_ID=1 -e API_HOST=0.0.0.0 -e OUTBOX_PUBLICADOR_ENABLED=true -e OUTBOX_INTERVALO_MS=500 -e OUTBOX_ESPERA_BASE_MS=100 -e 'OUTBOX_POSTVENTA_URL=http://127.0.0.1:3081/api/postventa/reembolsos/{id_reembolso}/notificacion-finanzas' $taskApiImage
   $taskReady=$false
   for ($attempt=0; $attempt -lt 30; $attempt++) {
@@ -93,7 +95,7 @@ try {
   Invoke-TaskDocker cp back/tests/eventos-distribucion.integration.cjs "${taskApi}:/app/tests/eventos-distribucion.integration.cjs"
   Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e $taskTokenEnv $taskApi node --test /app/tests/eventos-distribucion.integration.cjs
   Invoke-TaskDocker cp back/tests/postventa.integration.cjs "${taskApi}:/app/tests/postventa.integration.cjs"
-  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e $taskTokenEnv $taskApi node --test /app/tests/postventa.integration.cjs
+  Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e DB_NAME=postventa_sso_qa $taskApi node --test /app/tests/postventa.integration.cjs
   Invoke-TaskDocker cp back/tests/eventos-migracion.integration.cjs "${taskApi}:/app/tests/eventos-migracion.integration.cjs"
   Invoke-TaskDocker cp database/local/sql "${taskApi}:/tmp/us13-sql"
   Invoke-TaskDocker exec -e FINANZAS_TEST_ISOLATED=1 -e FINANZAS_TEST_SQL_DIR=/tmp/us13-sql $taskApi node --test /app/tests/eventos-migracion.integration.cjs

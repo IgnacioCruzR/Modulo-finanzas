@@ -13,3 +13,4 @@
 \ir /sql/finanzas/15_seguimientos_crm.sql
 \ir /sql/finanzas/16_integracion_compras_rest.sql
 \ir /sql/finanzas/17_outbox_reservas.sql
+\ir /sql/finanzas/18_postventa_validacion.sql

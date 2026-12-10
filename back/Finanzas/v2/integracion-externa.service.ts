@@ -33,12 +33,12 @@ export class IntegracionExternaService {
     }
   }
 
-  async obtenerReembolso(id: string | number): Promise<ReembolsoPostventa> {
+  async obtenerReembolso(id: string | number, token: string): Promise<ReembolsoPostventa> {
     const valor = this.normalizarId(id);
     const adaptador = this.adaptadores.reembolso;
     try {
       if (!adaptador.consultarDetalle) throw new ServiceUnavailableException();
-      const resultado = await adaptador.consultarDetalle(valor);
+      const resultado = await adaptador.consultarDetalle(valor, token);
       if (resultado === 'invalida') throw new HttpException({
         statusCode: 400, codigo: 'REFERENCIA_REEMBOLSO_INVALIDA', message: 'Postventa rechazó la referencia del reembolso.',
       }, 400);
