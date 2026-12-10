@@ -18,7 +18,7 @@ test('Compras REST: ciclo financiero, atomicidad, concurrencia e historial',asyn
    const antes=await huella();const r=await importar(14,200);assert.equal(r.pago.estado,'ejecutada');
    const rechazo=await importar(15,200);assert.equal(rechazo.pago.estado,'rechazada');assert.deepEqual(await huella(),antes);return;
   }
-  await t.test('JWT obligatorio y cajero sin acceso a la integración',async()=>{
+  await t.test('consulta protegida y cajero sin acceso a la integración',async()=>{
    assert.equal((await fetch(base+'/integracion/compras/ordenes/14')).status,401);
    const login=await fetch('http://127.0.0.1:3000/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'cajero',password:'Cajero123!'})});
    const {access_token}=await login.json();assert.ok(access_token);
@@ -40,6 +40,39 @@ test('Compras REST: ciclo financiero, atomicidad, concurrencia e historial',asyn
    const duplicadas=await Promise.all(Array.from({length:5},()=>auth(base+'/operaciones',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id_cxp:Number(r.id_cxp),monto:119000})})));
    assert.ok(duplicadas.every(r=>r.status===409));assert.deepEqual(await huella(),antes);
    await sqlRechazado(`INSERT INTO finanzas.operacion_financiera(id_cxp,monto) VALUES(${r.id_cxp},1)`);
+  });
+  await t.test('clave exclusiva de Compras consulta el resultado y no habilita escrituras',async()=>{
+   const ruta=base+'/integracion/compras/ordenes/14';
+   const clave=process.env.COMPRAS_RESULTADOS_API_KEY;
+   const claveEventos=process.env.ERP_API_KEY_COMPRAS;
+   const claveEcommerce=process.env.ERP_API_KEY_ECOMMERCE;
+   assert.ok(clave && claveEventos && claveEcommerce);
+   const antes=await huella();
+   const lectura=await fetch(ruta,{headers:{'X-Api-Key':clave}});
+   assert.equal(lectura.status,200);
+   const datos=await lectura.json();
+   assert.deepEqual(datos,await resultado(14));
+   assert.equal((await fetch(base+'/integracion/compras/ordenes/999999',{headers:{'X-Api-Key':clave}})).status,404);
+   const incorrecta={'X-Api-Key':'a'.repeat(64)};
+   assert.equal((await fetch(ruta,{headers:incorrecta})).status,401);
+   assert.equal((await auth(ruta,{headers:incorrecta})).status,401);
+   for(const otra of [claveEventos,claveEcommerce]){
+    const headers={'X-Api-Key':otra,'X-Servicio-Id':'compras'};
+    assert.equal((await fetch(ruta,{headers})).status,403);
+   }
+   assert.equal((await fetch(ruta,{headers:{'X-Servicio-Id':'compras'}})).status,401);
+   const headers={'X-Api-Key':clave,'Content-Type':'application/json'};
+   assert.equal((await fetch(base+'/integracion/compras/estado',{headers})).status,401);
+   for(const [path,body,status] of [
+    ['/integracion/compras/ordenes/15/importar',{},401],
+    ['/integracion/compras/sincronizar',{},401],
+    ['/operaciones',{id_cxp:Number(datos.id_cxp),monto:119000},401],
+    [`/operaciones/${datos.id_operacion}/decision`,{decision:'aprobada',metodo_pago:'transferencia'},401],
+    ['/integracion/eventos',{},403],
+   ]){
+    assert.equal((await fetch(base+path,{method:'POST',headers,body:JSON.stringify(body)})).status,status);
+   }
+   assert.deepEqual(await huella(),antes);
   });
   await t.test('aprobar paga el total una sola vez y permite consultar el resultado actual',async()=>{
    const r=await resultado(14);const saldo=(await huella()).saldo;await decidir(r.id_operacion);

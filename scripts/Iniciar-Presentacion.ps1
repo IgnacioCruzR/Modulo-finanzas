@@ -46,7 +46,7 @@ try {
                 Set-Content -LiteralPath $ArchivoEnv -Encoding ASCII
         } else {
             $claves = @('FINANZAS_DB_PASSWORD', 'JWT_SECRET', 'ERP_API_KEY_COMPRAS',
-                'ERP_API_KEY_ECOMMERCE', 'ERP_API_KEY_POSTVENTA', 'ERP_API_KEY_CRM')
+                'ERP_API_KEY_ECOMMERCE', 'ERP_API_KEY_POSTVENTA', 'ERP_API_KEY_CRM', 'COMPRAS_RESULTADOS_API_KEY')
             $config = foreach ($linea in (Get-Content -LiteralPath '.env.integracion.example' -Encoding UTF8)) {
                 if ($linea.EndsWith('=') -and $linea.TrimEnd('=') -in $claves) {
                     "$linea$(New-PresentationSecret)"

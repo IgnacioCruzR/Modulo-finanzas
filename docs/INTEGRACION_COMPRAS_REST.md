@@ -32,6 +32,7 @@ No se modificaron `.env` reales ni se aplicó la migración en Neon.
 | `COMPRAS_REST_OC_PERMITIDAS` | IDs explícitos separados por comas. Vacía = ninguna OC importable, incluso por importación individual. No admite `*`. |
 | `COMPRAS_REST_BASE_URL` | Origen de su backend, sin `/api`, por ejemplo `http://host.docker.internal:3003`. El puerto es ilustrativo, por acordar. |
 | `COMPRAS_REST_API_KEY` | Clave privada de Compras; solo se envía en el header `X-Api-Key`. |
+| `COMPRAS_RESULTADOS_API_KEY` | Clave privada que Finanzas entrega a Compras para consultar el resultado financiero por OC. |
 | `COMPRAS_REST_TIMEOUT_MS` | Tiempo máximo por consulta; 5000 ms por defecto. |
 | `COMPRAS_REST_SYNC_ENABLED` | Activa la importación periódica, sin aprobar pagos. |
 | `COMPRAS_REST_SYNC_INTERVALO_MS` | Intervalo configurable; 60000 ms por defecto, mínimo 5000. |
@@ -83,24 +84,46 @@ caso recorre `page=2`, etc., conservando el tamaño predeterminado del servidor.
 Detecta IDs repetidos, páginas incompletas y cambios del total durante el recorrido.
 Límites del MVP: 5000 OC y 50 páginas. Confirmar con Compras el formato definitivo.
 
-Rutas de Finanzas, **todas con JWT propio/sesión RRHH y rol ADMIN** por ahora:
+Rutas de Finanzas y sus credenciales:
 
-| Ruta | Función |
-|---|---|
-| `GET /api/finanzas/integracion/compras/estado` | Configuración y disponibilidad de la migración. |
-| `GET /api/finanzas/integracion/compras/ordenes` | Consultar las OC externas seleccionadas y habilitadas, sin importar. |
-| `POST /api/finanzas/integracion/compras/sincronizar` | Importar las OC seleccionadas y habilitadas, con resultado por OC. |
-| `POST /api/finanzas/integracion/compras/ordenes/:id_oc/importar` | Importar una; 201 nueva, 200 ya registrada, 409 conflicto. |
-| `GET /api/finanzas/integracion/compras/ordenes/:id_oc` | Resultado financiero actual; 404 si aún no fue importada por REST. |
+| Ruta | Credencial | Función |
+|---|---|---|
+| `GET /api/finanzas/integracion/compras/estado` | JWT ADMIN | Configuración y disponibilidad de la migración. |
+| `GET /api/finanzas/integracion/compras/ordenes` | JWT ADMIN | Consultar las OC externas seleccionadas y habilitadas sin importarlas. |
+| `POST /api/finanzas/integracion/compras/sincronizar` | JWT ADMIN | Importar las OC seleccionadas y habilitadas, con resultado por OC. |
+| `POST /api/finanzas/integracion/compras/ordenes/:id_oc/importar` | JWT ADMIN | Importar una OC. Devuelve `201` si es nueva, `200` si ya se registró o `409` ante conflicto. |
+| `GET /api/finanzas/integracion/compras/ordenes/:id_oc` | `X-Api-Key` de consulta de Compras o JWT ADMIN | Resultado financiero actual. |
+
+### Consulta de resultado desde Compras
+
+Genera una clave de 32 a 128 caracteres alfanuméricos, guiones o guiones bajos y
+guárdala como `COMPRAS_RESULTADOS_API_KEY` en el `.env` privado de Finanzas o en
+`.env.integracion` si usas Compose. El script de inicio la genera al crear un
+`.env.integracion` nuevo. Comparte la clave por un canal privado y vuelve a
+iniciar la API para aplicar altas o rotaciones.
+
+Compras envía la clave en `X-Api-Key` al GET por `id_oc`. Usa una clave distinta a
+`COMPRAS_REST_API_KEY`, que Finanzas envía a Compras para consultar la OC, y a
+`ERP_API_KEY_COMPRAS`, que identifica a Compras en el receptor de eventos.
+La clave de resultado se limita a esta consulta. Las importaciones, decisiones
+y demás escrituras financieras conservan sus credenciales existentes. Los
+usuarios `ADMIN` pueden consultar con `Authorization: Bearer <JWT>`, incluida
+la sesión de RRHH cuando Finanzas esté integrado. Si la solicitud incluye
+`X-Api-Key`, Finanzas valida esa clave aunque también llegue un JWT.
 
 El resultado incluye `id_oc`, `id_cxp`, `id_operacion`, `obligacion` (estado, total y
 saldo) y `pago` (estado de la última operación, motivo de rechazo, movimiento,
 monto registrado y fecha de ejecución). Los IDs financieros y montos se devuelven
 como cadenas, igual que el resto de Finanzas.
 
-La clave que Compras nos entregue **no autentica consultas entrantes a Finanzas**.
-Su acceso servicio-a-servicio a nuestro resultado queda por acordar; no se creó una
-ruta pública ni se habilitó acceso directo a tablas.
+| HTTP | Resultado |
+|---|---|
+| `200` | Estado financiero vigente de la OC. |
+| `400` | Identificador de OC inválido. |
+| `401` | Credencial ausente, inválida o clave de entrada duplicada en la configuración. |
+| `403` | Clave válida de otro alcance o usuario sin rol `ADMIN`. |
+| `404` | La OC todavía no se importó por REST. |
+| `503` | Falta aplicar la migración 16. |
 
 Con `COMPRAS_REST_ENABLED=true` no se publican webhooks hacia Compras, aunque exista
 `OUTBOX_COMPRAS_URL`. El Outbox permanece como historial local y los otros destinos
@@ -192,7 +215,7 @@ otros proyectos ni reutilizar estos comandos sobre entornos con datos reales.
   cuando una OC se resuelve manualmente con faltantes. Su versión revisada conserva
   el total original al resolver como COMPLETADA; no asumir que siempre llegó todo.
 - Resolver la diferencia entre CLP enteros del contrato y decimales admitidos hoy.
-- Acordar autenticación de Compras para consultar el resultado en Finanzas.
+- Compartir la clave de consulta y verificar que el cliente de Compras la use contra el GET por OC.
 - Validar ambos servicios reales en Docker local antes de habilitar datos reales.
 
 No se corrigen estos pendientes inventando montos, modificando OC o borrando historial.
