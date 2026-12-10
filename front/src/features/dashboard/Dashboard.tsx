@@ -6,9 +6,20 @@ import './Dashboard.css';
 
 type Importe = `${number}`;
 type MesFinanciero = { mes: string; ingresos: Importe; egresos: Importe };
-type Resumen = { ingresos: Importe; egresos: Importe; flujo_neto: Importe; meses: MesFinanciero[] };
+type Resumen = {
+  ingresos: Importe;
+  egresos: Importe;
+  flujo_neto: Importe;
+  meses: MesFinanciero[];
+  saldo_actual: Importe | null;
+  por_cobrar: Importe;
+  por_pagar: Importe;
+  operaciones_pendientes: number;
+};
 type Estado = { tipo: 'cargando' } | { tipo: 'listo'; resumen: Resumen } | { tipo: 'error'; mensaje: string };
 
+const periodos = ['3', '6', '12'] as const;
+const numero = new Intl.NumberFormat('es-CL');
 const moneda = new Intl.NumberFormat('es-CL', {
   style: 'currency', currency: 'CLP', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 2,
 });
@@ -111,12 +122,13 @@ function MonthlyChart({ meses }: { meses: MesFinanciero[] }) {
 
 function Dashboard({ onNavigate }: { onNavigate: (page: FinancePage) => void }) {
   const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' });
+  const [periodo, setPeriodo] = useState<(typeof periodos)[number]>('12');
   const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     const solicitud = new AbortController();
-    api<Resumen>('/dashboard', { signal: solicitud.signal }).then((resumen) => {
-      if (!Array.isArray(resumen?.meses) || resumen.meses.length !== 12) {
+    api<Resumen>(`/dashboard?meses=${periodo}`, { signal: solicitud.signal }).then((resumen) => {
+      if (!Array.isArray(resumen?.meses) || resumen.meses.length !== Number(periodo)) {
         throw new Error('La API no devolvió el resumen financiero esperado.');
       }
       if (!solicitud.signal.aborted) setEstado({ tipo: 'listo', resumen });
@@ -125,17 +137,24 @@ function Dashboard({ onNavigate }: { onNavigate: (page: FinancePage) => void }) 
       setEstado({ tipo: 'error', mensaje: error instanceof Error ? error.message : 'Intenta cargar el resumen otra vez.' });
     });
     return () => solicitud.abort();
-  }, [intento]);
+  }, [intento, periodo]);
 
   return (
-    <FinanceLayout activePage="Dashboard" onNavigate={onNavigate} footerNote="Movimientos de caja · CLP">
+    <FinanceLayout activePage="Dashboard" onNavigate={onNavigate} footerNote="Movimientos de caja · CLP" layoutClassName="dashboard-page">
       <main className="dashboard-content">
         <div className="page-heading">
           <div>
             <p className="page-eyebrow">LESGO · MÓDULO FINANCIERO</p>
             <h1>Panel de Control Financiero</h1>
           </div>
-          <span className="period-badge">Últimos 12 meses</span>
+          <select className="period-badge" aria-label="Período del flujo de caja" value={periodo} onChange={(event) => {
+            const seleccionado = periodos.find((valor) => valor === event.target.value);
+            if (seleccionado === undefined) return;
+            setEstado({ tipo: 'cargando' });
+            setPeriodo(seleccionado);
+          }}>
+            {periodos.map((meses) => <option key={meses} value={meses}>Últimos {meses} meses</option>)}
+          </select>
         </div>
         {estado.tipo === 'cargando' && <p className="dashboard-notice" role="status">Cargando resumen financiero…</p>}
         {estado.tipo === 'error' && (
@@ -149,7 +168,7 @@ function Dashboard({ onNavigate }: { onNavigate: (page: FinancePage) => void }) 
           </section>
         )}
         {estado.tipo === 'listo' && <>
-          <section className="metrics-grid" aria-label="Resumen financiero">
+          <section className="metrics-grid" aria-label="Flujo de caja del período">
             <article className="metric-card">
               <h2>Ingresos totales</h2>
               <p className="metric-value">{moneda.format(estado.resumen.ingresos)}</p>
@@ -161,6 +180,25 @@ function Dashboard({ onNavigate }: { onNavigate: (page: FinancePage) => void }) 
             <article className="metric-card">
               <h2>Flujo neto de caja</h2>
               <p className="metric-value">{moneda.format(estado.resumen.flujo_neto)}</p>
+            </article>
+          </section>
+          <section className="metrics-grid" aria-label="Situación financiera actual">
+            <article className="metric-card">
+              <h2>Saldo actual de caja</h2>
+              <p className="metric-value">
+                {estado.resumen.saldo_actual === null ? 'Caja sin configurar' : moneda.format(estado.resumen.saldo_actual)}
+              </p>
+            </article>
+            <article className="metric-card">
+              <h2>Obligaciones pendientes</h2>
+              <dl className="metric-balances">
+                <div><dt>Por cobrar</dt><dd>{moneda.format(estado.resumen.por_cobrar)}</dd></div>
+                <div><dt>Por pagar</dt><dd>{moneda.format(estado.resumen.por_pagar)}</dd></div>
+              </dl>
+            </article>
+            <article className="metric-card">
+              <h2>Operaciones pendientes</h2>
+              <p className="metric-value">{numero.format(estado.resumen.operaciones_pendientes)}</p>
             </article>
           </section>
           <MonthlyChart meses={estado.resumen.meses} />
