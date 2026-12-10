@@ -57,8 +57,13 @@ try {
   $despues=& docker exec $taskPg psql -U erp_user -d erp_local -Atc $taskSnapshot
   if($LASTEXITCODE -ne 0 -or $antes -ne $despues){throw 'La migracion altero el historial QA anterior.'}
   $taskMockFile=Join-Path $taskRoot 'back/tests/compras-rest.mock.cjs'
+  $taskClaves=@(
+    '-e', "COMPRAS_RESULTADOS_API_KEY=$([guid]::NewGuid().ToString('N'))",
+    '-e', "ERP_API_KEY_COMPRAS=$([guid]::NewGuid().ToString('N'))",
+    '-e', "ERP_API_KEY_ECOMMERCE=$([guid]::NewGuid().ToString('N'))"
+  )
   Invoke-TaskDocker run -d --name $taskMock --network $taskNetwork --network-alias compras -e FINANZAS_TEST_ISOLATED=1 --mount "type=bind,source=$taskMockFile,target=/qa/compras-rest.mock.cjs,readonly" $taskImage node /qa/compras-rest.mock.cjs
-  Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork --network-alias api -e DB_HOST=db -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SSL=false -e DB_SCHEMA=finanzas -e APP_ENV=test -e API_HOST=0.0.0.0 -e JWT_SECRET=qa-only-compras-rest-local -e INTEGRATION_MODE=local-fixtures -e COMPRAS_REST_ENABLED=true -e "COMPRAS_REST_OC_PERMITIDAS=14,15,16,17,18,19,20,21,22,23,99" -e COMPRAS_REST_BASE_URL=http://compras:3100 -e COMPRAS_REST_API_KEY=qa-compras-solo-local -e OUTBOX_PUBLICADOR_ENABLED=false $taskImage node dist/main.js
+  Invoke-TaskDocker run -d --name $taskApi --network $taskNetwork --network-alias api -e DB_HOST=db -e DB_NAME=erp_local -e DB_USER=erp_user -e DB_PASSWORD=qa-local -e DB_SSL=false -e DB_SCHEMA=finanzas -e APP_ENV=test -e API_HOST=0.0.0.0 -e JWT_SECRET=qa-only-compras-rest-local -e INTEGRATION_MODE=local-fixtures -e COMPRAS_REST_ENABLED=true -e "COMPRAS_REST_OC_PERMITIDAS=14,15,16,17,18,19,20,21,22,23,99" -e COMPRAS_REST_BASE_URL=http://compras:3100 -e COMPRAS_REST_API_KEY=qa-compras-solo-local -e OUTBOX_PUBLICADOR_ENABLED=false @taskClaves $taskImage node dist/main.js
   Wait-TaskApi
   Invoke-TaskDocker exec $taskApi mkdir -p /app/tests
   foreach($file in @('auth-helper.cjs','compras-rest.test.cjs','compras-rest.integration.cjs')){Invoke-TaskDocker cp "back/tests/$file" "${taskApi}:/app/tests/$file"}

@@ -2,7 +2,8 @@ import { applyDecorators, CanActivate, ExecutionContext, ForbiddenException, Inj
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { RECEPCION_SERVICIO, type CanalRecepcion } from '../../../auth/recepcion-servicio.metadata';
+import { RECEPCION_SERVICIO, type AccesoServicio, type CanalRecepcion } from '../../../auth/recepcion-servicio.metadata';
+import { Roles } from '../../../auth/roles.decorator';
 import { Role } from '../../../auth/roles.enum';
 import { CATALOGO_EVENTOS_ERP } from '../contratos/eventos-erp.catalogo';
 import { PERMISO_SEGUIMIENTO_CRM } from '../crm/crm.dto';
@@ -17,7 +18,7 @@ export interface SolicitudRecepcion {
 
 interface Servicio {
   id: string;
-  canal: CanalRecepcion;
+  acceso: AccesoServicio;
   permisos: readonly PermisoEvento[];
   huella: Buffer;
 }
@@ -36,18 +37,25 @@ export class RecepcionServicioGuard implements CanActivate {
       if (!clave || !FORMATO_CLAVE.test(clave)) continue;
       const crm = id === PERMISO_SEGUIMIENTO_CRM.fuente;
       this.servicios.push({
-        id, canal: crm ? 'crm' : 'erp', huella: sha256(clave),
+        id, acceso: crm ? 'crm' : 'erp', huella: sha256(clave),
         permisos: crm ? [PERMISO_SEGUIMIENTO_CRM] : CATALOGO_EVENTOS_ERP.entrada
           .filter(e => e.fuente === id).map(({ fuente, tipo, version }) => ({ fuente, tipo, version })),
       });
+    }
+    const claveResultados = config.get<string>('COMPRAS_RESULTADOS_API_KEY');
+    if (claveResultados && FORMATO_CLAVE.test(claveResultados)) {
+      this.servicios.push({ id: 'compras', acceso: 'resultado-compras', huella: sha256(claveResultados), permisos: [] });
     }
   }
 
   canActivate(context: ExecutionContext): boolean {
     const solicitud = context.switchToHttp().getRequest<SolicitudRecepcion>();
     const clave = solicitud.headers['x-api-key'];
+    const acceso = this.reflector.getAllAndOverride<AccesoServicio>(RECEPCION_SERVICIO, [context.getHandler(), context.getClass()]);
     if (clave === undefined) {
-      if (!this.local.habilitado || solicitud.user?.role !== Role.ADMIN) return false;
+      if (solicitud.user?.role !== Role.ADMIN) return false;
+      if (acceso === 'resultado-compras') return true;
+      if (!this.local.habilitado) return false;
       solicitud.emisorEvento = { modo: 'local' };
       return true;
     }
@@ -56,15 +64,20 @@ export class RecepcionServicioGuard implements CanActivate {
     const coincidencias = this.servicios.filter(servicio => timingSafeEqual(servicio.huella, huella));
     if (coincidencias.length !== 1) throw new UnauthorizedException();
     const [servicio] = coincidencias;
-    const canal = this.reflector.getAllAndOverride<CanalRecepcion>(RECEPCION_SERVICIO, [context.getHandler(), context.getClass()]);
-    if (servicio.canal !== canal) throw new ForbiddenException();
-    solicitud.emisorEvento = { modo: 'servicio', id_servicio: servicio.id, permisos: servicio.permisos };
+    if (servicio.acceso !== acceso) throw new ForbiddenException();
+    if (acceso !== 'resultado-compras') {
+      solicitud.emisorEvento = { modo: 'servicio', id_servicio: servicio.id, permisos: servicio.permisos };
+    }
     return true;
   }
 }
 
 export const RecepcionServicio = (canal: CanalRecepcion) =>
   applyDecorators(SetMetadata(RECEPCION_SERVICIO, canal), UseGuards(RecepcionServicioGuard));
+
+// En esta consulta el guard verifica JWT ADMIN o la clave de lectura y sustituye el rol de clase.
+export const ConsultaResultadoCompras = () =>
+  applyDecorators(Roles(), SetMetadata(RECEPCION_SERVICIO, 'resultado-compras' satisfies AccesoServicio), UseGuards(RecepcionServicioGuard));
 
 export function exigirPermisoServicio(evento: PermisoEvento, emisor: ContextoEmisorEvento) {
   if (emisor.modo === 'local') return;

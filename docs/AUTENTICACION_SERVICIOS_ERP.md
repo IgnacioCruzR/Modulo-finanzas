@@ -5,6 +5,7 @@ Finanzas reconoce el módulo a partir de su `X-Api-Key`. La clave otorga acceso 
 | Variable privada en Finanzas | Fuente | Receptor | Tipos y versiones permitidos |
 | --- | --- | --- | --- |
 | `ERP_API_KEY_COMPRAS` | `compras` | `POST /api/finanzas/integracion/eventos` | `factura.validada` v1, `pago.solicitado` v1 |
+| `COMPRAS_RESULTADOS_API_KEY` | `compras` | `GET /api/finanzas/integracion/compras/ordenes/:id_oc` | Estado financiero por OC, solo lectura |
 | `ERP_API_KEY_ECOMMERCE` | `ecommerce` | `POST /api/finanzas/integracion/eventos` | `cobro.confirmado` v1 |
 | `ERP_API_KEY_POSTVENTA` | `postventa` | `POST /api/finanzas/integracion/eventos` | `reembolso.solicitado` v1 |
 | `ERP_API_KEY_CRM` | `crm` | `POST /api/finanzas/integracion/crm/seguimientos` | `seguimiento.creado`, versión externa `"1.0"` |
@@ -26,6 +27,7 @@ El script de inicio genera claves distintas en `.env.integracion` si el archivo 
 - Una clave inválida, malformada o asignada a más de un módulo devuelve `401`, incluso si el pedido también trae un JWT válido.
 - Un módulo autenticado que intente usar otro receptor o representar otra fuente recibe `403`. En el receptor ERP, un tipo o versión fuera de sus permisos también recibe `403`. CRM valida su contrato externo y responde `400` si sus campos son incompatibles.
 - Las decisiones financieras y las demás rutas de usuario siguen usando JWT y roles. En cobros con tarjeta, la regla existente de Finanzas verifica por separado al autorizador de sistema.
+- El GET de resultado por OC admite el JWT de un `ADMIN` o la clave exclusiva de lectura de Compras. [Contrato de consulta](INTEGRACION_COMPRAS_REST.md#consulta-de-resultado-desde-compras)
 - El modo simulado requiere JWT de usuario `ADMIN`, `MOCK_AUTH_ENABLED=true`, `APP_ENV=local` o `test`, y PostgreSQL local con `DB_NAME=erp_local`. Usa `MOCK_AUTH_ENABLED=false` para probar la autenticación de módulos.
 
 ## Verificación local de SCRUM-88
