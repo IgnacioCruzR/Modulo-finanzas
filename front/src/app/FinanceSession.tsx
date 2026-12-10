@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, ApiError } from '../shared/services/api/client';
+import { api, ApiError, rrhhAccessEvent } from '../shared/services/api/client';
 import { clearFinanceToken, financeToken } from '../shared/services/api/session-token';
 
 type Session = { id: number; username: string; role: 'ADMIN' | 'CAJERO' };
@@ -18,15 +18,30 @@ export function FinanceSession({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!rrhhPortal || !token) return;
-    const request = new AbortController();
-    api<Session>('/sesion', { signal: request.signal }).then((usuario) => {
-      if (!request.signal.aborted) setSession(usuario);
-    }).catch((failure: unknown) => {
-      if (request.signal.aborted) return;
-      if (failure instanceof ApiError && [401, 403].includes(failure.status)) clearFinanceToken();
-      setError(failure instanceof Error ? failure.message : 'No se pudo verificar tu sesión.');
-    });
-    return () => request.abort();
+    let pending: AbortController | undefined;
+    function verifySession() {
+      if (pending || !financeToken()) return;
+      const request = new AbortController();
+      pending = request;
+      api<Session>('/sesion', { signal: request.signal }).then((usuario) => {
+        if (request.signal.aborted) return;
+        setError('');
+        setSession(usuario);
+      }).catch((failure: unknown) => {
+        if (request.signal.aborted) return;
+        if (failure instanceof ApiError && [401, 403].includes(failure.status)) clearFinanceToken();
+        setSession(null);
+        setError(failure instanceof Error ? failure.message : 'No se pudo verificar tu sesión.');
+      }).finally(() => { pending = undefined; });
+    }
+    verifySession();
+    window.addEventListener('focus', verifySession);
+    window.addEventListener(rrhhAccessEvent, verifySession);
+    return () => {
+      pending?.abort();
+      window.removeEventListener('focus', verifySession);
+      window.removeEventListener(rrhhAccessEvent, verifySession);
+    };
   }, [attempt, token]);
 
   if (!rrhhPortal) return children;

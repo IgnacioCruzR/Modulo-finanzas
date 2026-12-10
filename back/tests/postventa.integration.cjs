@@ -29,9 +29,13 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
   const apiKey = randomUUID().replaceAll('-', '');
   const claveRrhh = randomUUID();
   const secretoCallback = randomUUID();
-  const token = jwt.sign({ sub: 1, role: 'ADMIN' }, secretoJwt, { algorithm: 'HS256', expiresIn: '8h' });
-  const vencido = jwt.sign({ sub: 1, role: 'ADMIN' }, secretoJwt, { algorithm: 'HS256', expiresIn: -1 });
-  let jefatura = true;
+  const identidad = { sub: 1, employeeId: 1, source: 'db', role: 'Administrador', roles: ['Administrador'] };
+  const token = jwt.sign(identidad, secretoJwt, { algorithm: 'HS256', expiresIn: '8h' });
+  const vencido = jwt.sign(identidad, secretoJwt, { algorithm: 'HS256', expiresIn: -1 });
+  let roles = ['Administrador'];
+  let estadoCuenta = 'activo';
+  let estadoEmpleado = 'activo';
+  let accesoModulo = true;
   let rrhhDisponible = true;
   const respuestas = new Map();
   const consultas = new Map();
@@ -43,13 +47,18 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
     }
     if (req.url.includes('/eligibility?')) return enviar(200, { moduleId: 'finanzas', employeeId: 1,
       requiredRole: 'JEFE_FINANZAS', allowed: req.headers['x-module-api-key'] === claveRrhh });
-    if (req.url.startsWith('/auth/') || req.url === '/hr/dashboard') {
+    if (req.url.startsWith('/auth/') || ['/hr/dashboard', '/hr/users'].includes(req.url)) {
       if (!rrhhDisponible) return enviar(503);
       try { jwt.verify(req.headers.authorization?.slice(7), secretoJwt, { algorithms: ['HS256'] }); }
       catch { return enviar(401); }
+      if (req.headers['x-module-api-key']) return enviar(401);
+      if (req.url === '/hr/users') {
+        if (!roles.includes('Administrador')) return enviar(403);
+        return enviar(200, [{ id: 1, roles, status: estadoCuenta, employeeStatus: estadoEmpleado }]);
+      }
       return req.url === '/hr/dashboard'
-        ? enviar(200, { account: { source: 'db', id: 1, employeeId: 1, username: 'qa', roles: jefatura ? ['JEFE_FINANZAS'] : ['OPERADOR_FINANZAS'] } })
-        : enviar(200, { moduleId: 'finanzas', allowed: true });
+        ? enviar(200, { account: { source: 'db', id: 1, employeeId: 1, username: 'qa', roles, inactive: false } })
+        : enviar(accesoModulo ? 200 : 403, { moduleId: 'finanzas', allowed: accesoModulo });
     }
     const venta = /^\/ventas\/(7007|7008)$/.exec(req.url)?.[1];
     if (venta) return enviar(200, { id: venta, habilitada: true });
@@ -144,16 +153,46 @@ test('Reembolsos con JWT de RRHH, servicio emisor y PostgreSQL aislado', async t
     assert.deepEqual(await estado(), antes);
   });
 
-  await t.test('la sesión debe estar vigente y la jefatura se comprueba en RRHH en cada solicitud', async () => {
+  await t.test('Administrador y JEFE_FINANZAS administran Outbox con los permisos vigentes', async () => {
+    assert.equal((await esperar(req('/sesion'), 200)).role, 'ADMIN');
+    await esperar(req('/eventos?destinatario=ventas'), 200);
+    await esperar(req('/eventos/resumen'), 200);
+    const eventoFallido = await fila(`UPDATE finanzas.evento_outbox SET estado='fallido'
+      WHERE destinatario='ventas' AND tipo_evento='pago.ejecutado' RETURNING id_evento`);
+    const rutaReintento = '/eventos/' + eventoFallido.id_evento + '/reintentar';
+    await esperar(req('/eventos/resumen', undefined, clave), 401);
+    await esperar(req(rutaReintento, {}, clave), 401);
+    roles = ['JEFE_FINANZAS'];
+    assert.equal((await esperar(req('/sesion'), 200)).role, 'ADMIN');
+    await esperar(req('/eventos/resumen'), 200);
+    roles = ['ANALISTA_FINANZAS'];
+    assert.equal((await esperar(req('/sesion'), 200)).role, 'CAJERO');
+    await esperar(req('/eventos/resumen'), 403);
+    await esperar(req(rutaReintento, {}), 403);
+    roles = ['Administrador'];
+    assert.equal((await esperar(req(rutaReintento, {}), 200)).estado, 'pendiente');
+    await esperar(req(rutaReintento, {}), 409);
+  });
+
+  await t.test('rechaza sesiones vencidas, cuentas inactivas y acceso revocado con el mismo JWT', async () => {
     const op = (await esperar(recibir(evento(9201, 25000)), 200)).resultado;
     const antes = await estado();
     await esperar(revision(op.id_operacion, bearer(vencido)), 401);
     await esperar(aprobar(op.id_operacion, bearer(vencido)), 401);
     await esperar(rechazar(op.id_operacion, bearer(vencido)), 401);
-    jefatura = false;
+    estadoCuenta = 'inactivo';
+    await esperar(revision(op.id_operacion), 401);
+    estadoCuenta = 'activo';
+    estadoEmpleado = 'inactivo';
+    await esperar(aprobar(op.id_operacion), 401);
+    estadoEmpleado = 'activo';
+    roles = ['ANALISTA_FINANZAS'];
     await esperar(revision(op.id_operacion), 403);
     await esperar(aprobar(op.id_operacion), 403);
-    jefatura = true;
+    accesoModulo = false;
+    await esperar(req('/sesion'), 403);
+    accesoModulo = true;
+    roles = ['Administrador'];
     rrhhDisponible = false;
     await esperar(aprobar(op.id_operacion), 503);
     rrhhDisponible = true;

@@ -2,6 +2,12 @@ import { ForbiddenException, ServiceUnavailableException, UnauthorizedException 
 import { ConfigService } from '@nestjs/config';
 import { Role } from './roles.enum';
 
+type RolesRrhh = { role?: unknown; roles?: unknown };
+
+function rolesVigentes(cuenta: RolesRrhh): unknown[] {
+  return Array.isArray(cuenta.roles) && cuenta.roles.length ? cuenta.roles : [cuenta.role];
+}
+
 export class RrhhClient {
   constructor(private readonly config: ConfigService) {}
 
@@ -15,20 +21,40 @@ export class RrhhClient {
 
     // El tablero devuelve la cuenta y sus roles actuales bajo el mismo JWT del portal.
     const tablero = await this.consultarConSesion('/hr/dashboard', token);
-    const cuenta = tablero.account as { source?: unknown; id?: unknown; employeeId?: unknown; username?: unknown; role?: unknown; roles?: unknown } | undefined;
+    const cuenta = tablero.account as (RolesRrhh & {
+      source?: unknown; id?: unknown; employeeId?: unknown; username?: unknown; inactive?: boolean;
+    }) | undefined;
     if (cuenta?.source !== 'db' || typeof cuenta.id !== 'number' || !Number.isSafeInteger(cuenta.id)
-      || cuenta.id < 1 || cuenta.employeeId !== cuenta.id || typeof cuenta.username !== 'string' || !cuenta.username) {
+      || cuenta.id < 1 || cuenta.employeeId !== cuenta.id || typeof cuenta.username !== 'string' || !cuenta.username
+      || cuenta.inactive === true) {
       throw new UnauthorizedException('Vuelve al portal LESGO, cierra sesión e inicia con el correo y la contraseña de una cuenta de empleado activa con acceso a Finanzas.');
     }
-    const roles = Array.isArray(cuenta.roles) && cuenta.roles.length ? cuenta.roles : [cuenta.role];
+    let roles = rolesVigentes(cuenta);
+    // RRHH puede devolver inactive=false para el Administrador aunque su cuenta esté inactiva.
+    // Las versiones anteriores que omiten inactive rechazan las cuentas inactivas al verificar el JWT.
+    if (roles.includes('Administrador') && cuenta.inactive === false) {
+      roles = await this.rolesAdministradorActivo(cuenta.id, token);
+    }
     return {
       id: cuenta.id,
       sub: cuenta.id,
       username: cuenta.username,
       email: cuenta.username,
-      role: roles.includes('JEFE_FINANZAS') ? Role.ADMIN : Role.CAJERO,
+      role: roles.some(rol => rol === 'Administrador' || rol === 'JEFE_FINANZAS') ? Role.ADMIN : Role.CAJERO,
       origen: 'rrhh' as const,
     };
+  }
+
+  private async rolesAdministradorActivo(id: number, token: string): Promise<unknown[]> {
+    const usuarios = await this.leerJson(await this.respuestaDeSesion('/hr/users', token));
+    if (!Array.isArray(usuarios)) throw this.noDisponible();
+    const usuario = usuarios.find(item => item?.id === id) as (RolesRrhh & {
+      status?: unknown; employeeStatus?: unknown;
+    }) | undefined;
+    if (usuario?.status !== 'activo' || usuario.employeeStatus !== 'activo') {
+      throw new UnauthorizedException('La cuenta o el empleado de RRHH está inactivo.');
+    }
+    return rolesVigentes(usuario);
   }
 
   async puedeAutorizarSistema(id: string): Promise<boolean> {
@@ -46,10 +72,14 @@ export class RrhhClient {
   }
 
   private async consultarConSesion(ruta: string, token: string): Promise<Record<string, unknown>> {
+    return this.leerRespuesta(await this.respuestaDeSesion(ruta, token));
+  }
+
+  private async respuestaDeSesion(ruta: string, token: string): Promise<Response> {
     const respuesta = await this.consultar(ruta, { Authorization: `Bearer ${token}` });
     if (respuesta.status === 401) throw new UnauthorizedException('Sesión de RRHH inválida o expirada.');
     if (respuesta.status === 403) throw new ForbiddenException('La cuenta de RRHH no tiene acceso a Finanzas.');
-    return this.leerRespuesta(respuesta);
+    return respuesta;
   }
 
   private async consultar(ruta: string, headers: Record<string, string>): Promise<Response> {
@@ -68,13 +98,17 @@ export class RrhhClient {
   }
 
   private async leerRespuesta(respuesta: Response): Promise<Record<string, unknown>> {
+    const datos = await this.leerJson(respuesta);
+    if (!datos || typeof datos !== 'object' || Array.isArray(datos)) throw this.noDisponible();
+    return datos as Record<string, unknown>;
+  }
+
+  private async leerJson(respuesta: Response): Promise<unknown> {
     if (respuesta.status !== 200) {
       void respuesta.body?.cancel().catch(() => undefined);
       throw this.noDisponible();
     }
-    const datos: unknown = await respuesta.json().catch(() => null);
-    if (!datos || typeof datos !== 'object' || Array.isArray(datos)) throw this.noDisponible();
-    return datos as Record<string, unknown>;
+    return respuesta.json().catch(() => null);
   }
 
   private noDisponible() {

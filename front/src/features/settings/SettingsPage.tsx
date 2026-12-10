@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useFinanceSession } from '../../app/FinanceSession';
 import { FinanceLayout, type FinancePage } from '../../shared/layout/FinanceLayout';
+import { api, post } from '../../shared/services/api/client';
+import { currentSession } from '../../shared/services/api/session';
 import {
   demoUsers,
   initialPreferences,
@@ -137,9 +140,11 @@ function GeneralSettings({
 function UsersAndPermissions({
   rolePermissions,
   setRolePermissions,
+  canEdit,
 }: {
   rolePermissions: Record<DemoRole, string[]>;
   setRolePermissions: (permissions: Record<DemoRole, string[]>) => void;
+  canEdit: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('Todos');
@@ -171,7 +176,7 @@ function UsersAndPermissions({
   }
 
   function savePermissions() {
-    if (!editingUser) return;
+    if (!canEdit || !editingUser) return;
     setRolePermissions({ ...rolePermissions, [editingUser.role]: draftPermissions });
     setNotice(`Permisos demostrativos actualizados para el rol ${editingUser.role}. Esto no cambia la autorización real del sistema.`);
     setEditingUser(null);
@@ -207,7 +212,7 @@ function UsersAndPermissions({
               <td><button className="user-name-button" type="button" onClick={() => setSelectedUserId(user.id)}>{user.name}</button></td><td>{user.email}</td>
               <td><span className={`role-badge ${user.role === 'Analista' ? 'analyst' : 'admin'}`}>{user.role}</span></td>
               <td><span className={`user-status ${user.active ? 'active' : 'inactive'}`}><i />{user.active ? 'Activo' : 'Inactivo'}</span></td>
-              <td><div className="user-row-actions"><button type="button" onClick={() => setSelectedUserId(user.id)}>Ver permisos</button><button type="button" onClick={() => openEditor(user)}>Editar</button></div></td>
+              <td><div className="user-row-actions"><button type="button" onClick={() => setSelectedUserId(user.id)}>Ver permisos</button>{canEdit && <button type="button" onClick={() => openEditor(user)}>Editar</button>}</div></td>
             </tr>)}</tbody>
           </table>
           {!filteredUsers.length && <p className="settings-empty">{demoUsers.length ? 'No hay usuarios que coincidan con los filtros.' : 'No hay usuarios de demostración.'}</p>}
@@ -216,13 +221,13 @@ function UsersAndPermissions({
       </section>
 
       <section className="settings-card permission-matrix">
-        <div className="settings-card-heading"><span className="settings-icon-tile"><SettingsIcon name="users" /></span><div><h3>Matriz de permisos demostrativa</h3><p>Permisos asignados al rol de <strong>{selectedUser.name}</strong> · {selectedUser.role}</p></div><button className="settings-button small-outline" type="button" onClick={() => openEditor(selectedUser)}>Editar permisos</button></div>
+        <div className="settings-card-heading"><span className="settings-icon-tile"><SettingsIcon name="users" /></span><div><h3>Matriz de permisos demostrativa</h3><p>Permisos asignados al rol de <strong>{selectedUser.name}</strong> · {selectedUser.role}</p></div>{canEdit && <button className="settings-button small-outline" type="button" onClick={() => openEditor(selectedUser)}>Editar permisos</button>}</div>
         <div className="permission-list">{permissionDefinitions.map((permission) => <label className="permission-row" key={permission.id}><span><strong>{permission.label}</strong><small>{permission.description}</small></span><input type="checkbox" checked={rolePermissions[selectedUser.role].includes(permission.id)} disabled aria-label={`${permission.label} (solo lectura)`} /></label>)}</div>
         <p className="settings-demo-notice"><SettingsIcon name="info" size={16} />Esta matriz es ilustrativa. Los cambios locales no conceden ni revocan acceso real; la autorización debe validarse en el backend.</p>
         {notice && <p className="settings-inline-notice" role="status"><SettingsIcon name="info" size={17} />{notice}</p>}
       </section>
 
-      {editingUser && <DemoModal title={`Editar permisos · ${editingUser.name}`} onClose={closeEditor}>
+      {canEdit && editingUser && <DemoModal title={`Editar permisos · ${editingUser.name}`} onClose={closeEditor}>
         <p className="settings-modal-lead">Rol: <strong>{editingUser.role}</strong>. Los cambios se aplican solo a la vista demostrativa de esta sesión.</p>
         <div className="permission-edit-list">{permissionDefinitions.map((permission) => <label className="permission-row" key={permission.id}><span><strong>{permission.label}</strong><small>{permission.description}</small></span><input type="checkbox" checked={draftPermissions.includes(permission.id)} onChange={() => togglePermission(permission.id)} aria-label={permission.label} /></label>)}</div>
         <p className="settings-warning"><SettingsIcon name="info" size={17} />Editar estos permisos no cambia la seguridad real ni configura mecanismos de autorización.</p>
@@ -263,14 +268,84 @@ function IntegrationsPanel() {
   );
 }
 
-const sections: { id: SettingsSection; label: string; description: string; icon: string }[] = [
+type OutboxSummary = {
+  publicador: string;
+  conteo: { destinatario: string; estado: string; cantidad: number }[];
+};
+
+function OutboxPanel() {
+  const [summary, setSummary] = useState<OutboxSummary>();
+  const [revision, setRevision] = useState(0);
+  const [eventId, setEventId] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const request = new AbortController();
+    api<OutboxSummary>('/eventos/resumen', { signal: request.signal }).then(data => {
+      if (!request.signal.aborted) setSummary(data);
+    }).catch((failure: unknown) => {
+      if (!request.signal.aborted) setError(failure instanceof Error ? failure.message : 'No se pudo consultar el Outbox.');
+    });
+    return () => request.abort();
+  }, [revision]);
+
+  async function retry() {
+    if (saving || !eventId.trim()) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      await post(`/eventos/${encodeURIComponent(eventId.trim())}/reintentar`, {});
+      setEventId('');
+      setNotice('Evento devuelto a la cola.');
+      setRevision(value => value + 1);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'No se pudo reintentar el evento.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="settings-section-content">
+      <div className="settings-section-heading"><h2>Outbox</h2></div>
+      <section className="settings-card">
+        {summary && <>
+          <p>Publicador: {summary.publicador}</p>
+          <table className="settings-table">
+            <thead><tr><th>Destinatario</th><th>Estado</th><th>Eventos</th></tr></thead>
+            <tbody>{summary.conteo.map(row => <tr key={`${row.destinatario}/${row.estado}`}><td>{row.destinatario}</td><td>{row.estado}</td><td>{row.cantidad}</td></tr>)}</tbody>
+          </table>
+          {summary.conteo.length === 0 && <p>Sin eventos registrados.</p>}
+        </>}
+        <button className="settings-button subtle" type="button" onClick={() => { setError(''); setRevision(value => value + 1); }}>Actualizar resumen</button>
+      </section>
+      <form className="settings-card" onSubmit={event => { event.preventDefault(); void retry(); }}>
+        <h3>Reintentar un evento fallido</h3>
+        <label className="settings-field"><span>ID del evento (UUID)</span><input value={eventId} onChange={event => setEventId(event.target.value)} required /></label>
+        <button className="settings-button primary" type="submit" disabled={saving}>Reintentar evento</button>
+        {notice && <p role="status">{notice}</p>}
+      </form>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
+type VisibleSection = SettingsSection | 'outbox';
+const sections: { id: VisibleSection; label: string; description: string; icon: string; adminOnly?: boolean }[] = [
   { id: 'general', label: 'Configuración general', description: 'Preferencias del módulo', icon: 'general' },
   { id: 'users', label: 'Usuarios y permisos', description: 'Accesos demostrativos', icon: 'users' },
   { id: 'integrations', label: 'Integraciones', description: 'Conexiones entre módulos', icon: 'integration' },
+  { id: 'outbox', label: 'Outbox', description: 'Estado y reintentos de notificaciones', icon: 'integration', adminOnly: true },
 ];
 
 function SettingsPage({ onNavigate }: { onNavigate: (page: FinancePage) => void }) {
-  const [section, setSection] = useState<SettingsSection>('general');
+  const session = useFinanceSession() ?? currentSession()?.user;
+  const canAdminister = session?.role === 'ADMIN';
+  const [selectedSection, setSection] = useState<VisibleSection>('general');
+  const section = selectedSection === 'outbox' && !canAdminister ? 'general' : selectedSection;
   const [preferences, setPreferences] = useState(initialPreferences);
   const [savedPreferences, setSavedPreferences] = useState(initialPreferences);
   const [rolePermissions, setRolePermissions] = useState(initialRolePermissions);
@@ -282,22 +357,23 @@ function SettingsPage({ onNavigate }: { onNavigate: (page: FinancePage) => void 
   }
 
   return (
-    <FinanceLayout activePage="Configuraciones" onNavigate={navigate} footerNote="Modo de demostración" layoutClassName="settings-layout">
+    <FinanceLayout activePage="Configuraciones" onNavigate={navigate} footerNote={section === 'outbox' ? 'Operaciones financieras locales' : 'Modo de demostración'} layoutClassName="settings-layout">
       <main className="dashboard-content settings-content">
         <header className="page-heading settings-page-heading">
           <div><p className="page-eyebrow">LESGO · MÓDULO FINANCIERO</p><h1>Configuraciones</h1><p className="settings-subtitle">Administra los parámetros, permisos e integraciones del módulo financiero</p></div>
-          <span className="settings-mode-pill"><SettingsIcon name="info" size={16} />Modo de demostración</span>
+          {section !== 'outbox' && <span className="settings-mode-pill"><SettingsIcon name="info" size={16} />Modo de demostración</span>}
         </header>
         <div className="settings-workspace">
           <nav className="settings-navigation" aria-label="Secciones de configuración">
             <p className="settings-navigation-label">CONFIGURACIÓN</p>
-            {sections.map((item) => <button type="button" className={`settings-navigation-item${section === item.id ? ' selected' : ''}`} aria-current={section === item.id ? 'page' : undefined} key={item.id} onClick={() => setSection(item.id)}><span className="settings-navigation-icon"><SettingsIcon name={item.icon} size={19} /></span><span><strong>{item.label}</strong><small>{item.description}</small></span></button>)}
-            <div className="settings-navigation-note"><SettingsIcon name="info" size={16} /><span>Los cambios de esta pantalla son demostrativos y no alteran datos reales.</span></div>
+            {sections.filter(item => !item.adminOnly || canAdminister).map((item) => <button type="button" className={`settings-navigation-item${section === item.id ? ' selected' : ''}`} aria-current={section === item.id ? 'page' : undefined} key={item.id} onClick={() => setSection(item.id)}><span className="settings-navigation-icon"><SettingsIcon name={item.icon} size={19} /></span><span><strong>{item.label}</strong><small>{item.description}</small></span></button>)}
+            {section !== 'outbox' && <div className="settings-navigation-note"><SettingsIcon name="info" size={16} /><span>Los cambios de esta pantalla son demostrativos y no alteran datos reales.</span></div>}
           </nav>
           <div className="settings-main">
             {section === 'general' && <GeneralSettings preferences={preferences} setPreferences={setPreferences} savedPreferences={savedPreferences} setSavedPreferences={setSavedPreferences} />}
-            {section === 'users' && <UsersAndPermissions rolePermissions={rolePermissions} setRolePermissions={setRolePermissions} />}
+            {section === 'users' && <UsersAndPermissions rolePermissions={rolePermissions} setRolePermissions={setRolePermissions} canEdit={canAdminister} />}
             {section === 'integrations' && <IntegrationsPanel />}
+            {section === 'outbox' && <OutboxPanel />}
           </div>
         </div>
       </main>
