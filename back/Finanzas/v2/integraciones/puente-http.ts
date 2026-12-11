@@ -2,7 +2,7 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { AdaptadorReferencia, FalloReferencia, ResultadoReferencia } from './adaptador-referencia';
 
 export class PuenteHttp implements AdaptadorReferencia {
-  constructor(private readonly base: string, private readonly timeoutMs: number) {}
+  constructor(private readonly base: string, private readonly timeoutMs: number, private readonly apiKey?: string) {}
 
   async consultar(id: string): Promise<ResultadoReferencia> {
     const respuesta = await this.obtener(id);
@@ -23,7 +23,7 @@ export class PuenteHttp implements AdaptadorReferencia {
     let respuesta: Response;
     try {
       respuesta = await fetch(url, {
-        headers: { Accept: 'application/json' },
+        headers: { Accept: 'application/json', ...(this.apiKey ? { 'X-Api-Key': this.apiKey } : {}) },
         redirect: 'error',
         signal: AbortSignal.timeout(this.timeoutMs),
       });

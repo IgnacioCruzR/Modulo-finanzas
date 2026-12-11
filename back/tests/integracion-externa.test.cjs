@@ -75,6 +75,26 @@ test('cada módulo selecciona su propio puente HTTP explícito', async t => {
   await assert.rejects(() => crearServicio({ ...valores, INTEGRATION_VENTA_ADAPTER: 'fixture' }).validar('venta', 7001), estado(503));
 });
 
+test('PuenteHttp envía X-Api-Key solo cuando recibe una clave', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => json({ id: '7', habilitada: true }));
+  await new PuenteHttp('https://bridge.example/ventas', 5000, 'secreto').consultar('7');
+  await new PuenteHttp('https://bridge.example/ventas', 5000, undefined).consultar('7');
+  assert.equal(fetch.mock.calls[0].arguments[1].headers['X-Api-Key'], 'secreto');
+  assert.equal(Object.hasOwn(fetch.mock.calls[1].arguments[1].headers, 'X-Api-Key'), false);
+});
+
+test('crearAdaptadoresReferencias inyecta la clave de API de Ventas en http-bridge', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => json({ id: '7', habilitada: true }));
+  const service = crearServicio({
+    INTEGRATION_MODE: 'http',
+    INTEGRATION_VENTA_ADAPTER: 'http-bridge',
+    INTEGRATION_VENTA_URL: 'https://bridge.example/ventas',
+    INTEGRATION_VENTA_API_KEY: '  clave-venta  ',
+  });
+  await service.validar('venta', 7);
+  assert.equal(fetch.mock.calls[0].arguments[1].headers['X-Api-Key'], 'clave-venta');
+});
+
 test('HTTP distingue entrada inválida, ausencia, conflicto e indisponibilidad', async t => {
   let respuesta;
   t.mock.method(globalThis, 'fetch', async () => respuesta);

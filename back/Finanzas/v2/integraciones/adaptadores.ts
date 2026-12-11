@@ -29,7 +29,7 @@ export function modoIntegracion(config: ConfigService): string {
 }
 
 function configurarAdaptador<T = never>(config: ConfigService, fuente: typeof FUENTES[RecursoExterno],
-  Puente: new (url: string, timeout: number) => AdaptadorReferencia<T> = PuenteHttp): AdaptadorReferencia<T> {
+  Puente: new (url: string, timeout: number, apiKey?: string) => AdaptadorReferencia<T> = PuenteHttp): AdaptadorReferencia<T> {
   const modo = modoIntegracion(config);
   const seleccionado = config.get<string>(`${fuente.clave}_ADAPTER`) || (modo === 'local-fixtures' ? 'fixture' : 'pendiente');
   const noDisponible = (motivo: string): AdaptadorReferencia<T> => ({
@@ -47,7 +47,7 @@ function configurarAdaptador<T = never>(config: ConfigService, fuente: typeof FU
     const timeout = Number(config.get('INTEGRATION_TIMEOUT_MS') ?? 5000);
     if (!url) return noDisponible('falta la URL del puente HTTP.');
     if (!Number.isInteger(timeout) || timeout < 1 || timeout > 30000) return noDisponible('tiempo de espera inválido.');
-    return new Puente(url, timeout);
+    return new Puente(url, timeout, config.get<string>(`${fuente.clave}_API_KEY`)?.trim() || undefined);
   }
   if (seleccionado === 'rrhh' && fuente.clave === 'INTEGRATION_USUARIO') {
     const cliente = new RrhhLiquidacionesClient(config);
