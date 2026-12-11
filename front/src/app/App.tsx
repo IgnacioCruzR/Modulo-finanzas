@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { rrhhPortal } from './FinanceSession';
+import { rrhhPortal, useFinanceSession } from './FinanceSession';
 import LoginPage from '../features/auth/LoginPage';
 import { currentSession } from '../shared/services/api/session';
 import Dashboard from '../features/dashboard/Dashboard';
@@ -7,11 +7,12 @@ import CashManagementPage from '../features/payments/CashManagementPage';
 import PaymentRequestPage from '../features/payments/PaymentRequestPage';
 import ReportsPage from '../features/reports/ReportsPage';
 import SettingsPage from '../features/settings/SettingsPage';
-import { FinanceLayout, type FinancePage } from '../shared/layout/FinanceLayout';
+import { FinanceLayout, puedeVerPagina, type FinancePage } from '../shared/layout/FinanceLayout';
 
 function App() {
   const [activePage, setActivePage] = useState<FinancePage>('Dashboard');
   const [session, updateSession] = useState(currentSession);
+  const financeSession = useFinanceSession();
   useEffect(() => {
     const refresh = () => { updateSession(currentSession()); setActivePage('Dashboard'); };
     window.addEventListener('finanzas-session', refresh);
@@ -19,6 +20,11 @@ function App() {
   }, []);
 
   if (!rrhhPortal && !session) return <LoginPage />;
+
+  // Respaldo del menú: un CAJERO no llega a páginas de administración por ninguna vía.
+  if (!puedeVerPagina(financeSession?.role ?? session?.user.role, activePage)) {
+    return <Dashboard onNavigate={setActivePage} />;
+  }
 
   if (activePage === 'Dashboard') {
     return <Dashboard onNavigate={setActivePage} />;

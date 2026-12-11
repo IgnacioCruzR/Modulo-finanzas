@@ -17,6 +17,14 @@ const navigation: { page: FinancePage; label: string; icon: IconName }[] = [
   { page: 'Configuraciones', label: 'Configuraciones', icon: 'settings' },
 ];
 
+// El rol CAJERO opera la caja, pero no administra Finanzas: las páginas de
+// informes y configuración (eventos de integración, solo ADMIN en la API) quedan fuera.
+const paginasSoloAdmin: FinancePage[] = ['Emisión de informes', 'Configuraciones'];
+
+export function puedeVerPagina(role: string | undefined, page: FinancePage): boolean {
+  return role === 'ADMIN' || !paginasSoloAdmin.includes(page);
+}
+
 function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
   const common = {
     width: size,
@@ -115,7 +123,7 @@ export function FinanceLayout({
           <LesgoBrand />
         </a>
         <nav className="header-nav" aria-label="Navegación principal">
-          {navigation.map((item) => (
+          {navigation.filter((item) => puedeVerPagina(session?.role, item.page)).map((item) => (
             <button
               className={`header-nav-link${activePage === item.page ? ' is-active' : ''}`}
               key={item.page}
