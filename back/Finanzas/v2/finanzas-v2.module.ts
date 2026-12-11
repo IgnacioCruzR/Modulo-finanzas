@@ -23,6 +23,7 @@ import { EventoInboxService } from './eventos/evento-inbox.service';
 import { EventosDistribuidorService } from './eventos/eventos-distribuidor.service';
 import { PROCESADOR_EVENTOS_ERP } from './eventos/eventos-receptor.port';
 import { IntegracionCrmController, NotificacionesCrmController } from './crm/crm.controller';
+import { SeguimientosCrmClient } from './crm/crm.client';
 import { SeguimientosCrmService } from './crm/crm.service';
 
 import { IdempotenciaService } from './idempotencia/idempotencia.service';
@@ -41,7 +42,8 @@ import { OrdenesComprasRestController } from './compras/ordenes-rest.controller'
   providers: [
     FinanzasV2Service, IdFinanzasPipe, IntegracionExternaService, IntegracionComprasService, OutboxService, EventosLocalGuard,
     IntegracionEcommerceService, EventosService, EventoInboxService, EventosDistribuidorService, IdempotenciaService,
-    RrhhClient, IntegracionRrhhService, OrdenesComprasRestClient, OrdenesComprasRestService, SeguimientosCrmService, RecepcionServicioGuard,
+    RrhhClient, IntegracionRrhhService, OrdenesComprasRestClient, OrdenesComprasRestService,
+    SeguimientosCrmClient, SeguimientosCrmService, RecepcionServicioGuard,
     { provide: PROCESADOR_EVENTOS_ERP, useExisting: EventosDistribuidorService },
     { provide: ADAPTADORES_REFERENCIAS, inject: [ConfigService], useFactory: crearAdaptadoresReferencias },
     { provide: APP_FILTER, useClass: ErroresRecepcionEventosFilter },

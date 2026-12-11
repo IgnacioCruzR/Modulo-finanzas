@@ -46,10 +46,12 @@ Las rutas internas requieren el JWT de la sesión activa de Finanzas con rol `AD
 
 | Método y ruta | Respuesta |
 | --- | --- |
-| `GET /api/finanzas/notificaciones/crm` | `200` con `{ notificaciones, siguiente }`. Devuelve hasta 20 registros en orden descendente de ID. Pasa `siguiente` como `?antes_de=` para continuar. |
+| `GET /api/finanzas/notificaciones/crm` | `200` con `{ notificaciones, siguiente, consulta_crm_no_disponible }`. Devuelve hasta 20 registros en orden descendente de ID. Pasa `siguiente` como `?antes_de=` para continuar. |
 | `GET /api/finanzas/notificaciones/crm/{idSeguimientoCrm}` | `200` con el seguimiento o `404` si el ID es inexistente. |
 | `POST /api/finanzas/notificaciones/crm/{idSeguimientoCrm}/lectura` | `200` con el seguimiento y su primera fecha de lectura para ese usuario o `404` si el ID es inexistente. |
 
-Cada notificación incluye `id_evento`, `fecha_evento`, `fecha_recepcion`, `datos` y `leido_en`. `datos.estado_crm` conserva lo recibido. `leido_en` empieza en `null` y se registra por usuario con el identificador de su JWT.
+Configura `CRM_SEGUIMIENTOS_BASE_URL` en Finanzas, por ejemplo `http://crm-api:3000` en la red del ERP. Al abrir la campana Finanzas consulta `GET /api/seguimientos` con la sesión del portal. CRM aplica sus propios permisos a esa sesión. Si la consulta falla, Finanzas sigue mostrando los eventos recibidos y distingue su último estado guardado del estado vigente.
+
+Los seguimientos se combinan por ID. `estado_vigente` indica que `datos` se consultó en CRM. Un seguimiento consultado que todavía no tiene evento recibido lleva `id_evento`, `fecha_evento` y `fecha_recepcion` en `null`. La marca `leido_en` aplica a los eventos recibidos y se registra por usuario. Los datos del evento original se conservan para detectar reenvíos y conflictos.
 
 La persistencia usa las tablas de Finanzas y requiere la migración `15_seguimientos_crm.sql` tras la `11_evento_inbox.sql`. [Arranque y migraciones locales](../database/local/USO_LOCAL.md)

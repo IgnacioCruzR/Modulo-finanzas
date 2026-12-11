@@ -293,3 +293,35 @@ test('el módulo conserva rutas anteriores y sus formatos de respuesta', async t
   assert.equal(db.query.mock.callCount(), 1);
   assert.equal(db.transaction.mock.callCount(), 0);
 });
+
+test('el catálogo de Compras lista todas las OC publicadas sin aplicar el alcance de importación', async t => {
+  const { get, db } = await iniciar(t, undefined, { configuracion: {
+    COMPRAS_REST_ENABLED: 'true', COMPRAS_REST_BASE_URL: 'http://compras.test',
+    COMPRAS_REST_API_KEY: 'clave-qa', COMPRAS_REST_OC_ID_DESDE: '350',
+  } });
+  const ordenAnterior = { id_oc: 348, folio: 'OC-2026-00348', estado: 'COMPLETADA',
+    monto_total: 124712, razon_social: 'Proveedor de prueba', fecha_recepcion_real: '2026-12-11' };
+  const ordenEmitida = { ...ordenAnterior, id_oc: 351, folio: 'OC-2026-00351',
+    estado: 'EMITIDA', fecha_recepcion_real: null };
+  const peticionReal = global.fetch;
+  let consultas = 0;
+  t.mock.method(global, 'fetch', async (url, opciones) => {
+    const destino = new URL(url);
+    if (destino.hostname !== 'compras.test') return peticionReal(url, opciones);
+    consultas += 1;
+    assert.equal(destino.pathname, '/api/integracion/finanzas/ordenes');
+    assert.equal(destino.search, '');
+    assert.equal(opciones.headers['X-Api-Key'], 'clave-qa');
+    return Response.json([{ ...ordenAnterior, rut_proveedor: 'dato omitido' }, ordenEmitida]);
+  });
+
+  const rutaCatalogo = '/api/finanzas/integracion/compras/ordenes/catalogo';
+  assert.equal((await get(rutaCatalogo, { usuario: null })).status, 401);
+  assert.equal((await get(rutaCatalogo, { usuario: 'CAJERO' })).status, 403);
+  assert.equal(consultas, 0);
+  const resultado = await get(rutaCatalogo);
+  assert.equal(resultado.status, 200);
+  assert.deepEqual(await resultado.json(), [ordenEmitida, ordenAnterior]);
+  assert.equal(consultas, 1);
+  comprobarSinEfectos(db);
+});

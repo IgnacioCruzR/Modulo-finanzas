@@ -4,6 +4,7 @@ import { FinanceLayout, type FinancePage } from '../../shared/layout/FinanceLayo
 import { createCashMovement, decideCashMovement, listCashMovements, revisarReembolso, type MetodoPago, type RevisionReembolso } from './cash.api';
 import { currentSession } from '../../shared/services/api/session';
 import { api, post } from '../../shared/services/api/client';
+import { OrdenesComprasPanel } from './OrdenesComprasPanel';
 import type {
   CashMovement,
   MovementDirection,
@@ -175,6 +176,7 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
   const [syncingRrhh, setSyncingRrhh] = useState(false);
   const [comprasRestEnabled, setComprasRestEnabled] = useState(false);
   const [syncingCompras, setSyncingCompras] = useState(false);
+  const [consultaCompras, setConsultaCompras] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -356,8 +358,15 @@ function CashManagementPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
         </header>
 
         <div className="cash-disclaimer" role="note"><span aria-hidden="true">i</span><p><strong>Caja local del ERP.</strong> Aprobar ejecuta la operación y actualiza los saldos en PostgreSQL. Los movimientos simulan transferencias bancarias. {session ? 'RRHH verifica la identidad y los permisos.' : 'La identidad y las referencias externas son de prueba.'}</p></div>
-        {comprasRestEnabled && <button className="cash-button secondary" type="button" disabled={syncingCompras} onClick={()=>void syncCompras()}>{syncingCompras ? 'Consultando Compras…' : 'Importar OC completadas de Compras'}</button>}
-        {rrhhEnabled && <button className="cash-button secondary" type="button" disabled={syncingRrhh} onClick={()=>void syncRrhh()}>{syncingRrhh?'Consultando RRHH…':'Importar liquidaciones aprobadas de RRHH'}</button>}
+        {canDecide && <div className="cash-integration-actions">
+          <button className="cash-button secondary" type="button" aria-controls="ordenes-de-compras" aria-expanded={consultaCompras}
+            onClick={() => setConsultaCompras(abierta => !abierta)}>
+            {consultaCompras ? 'Ocultar órdenes de Compras' : 'Consultar todas las órdenes de Compras'}
+          </button>
+          {comprasRestEnabled && <button className="cash-button secondary" type="button" disabled={syncingCompras} onClick={()=>void syncCompras()}>{syncingCompras ? 'Consultando Compras…' : 'Importar OC completadas de Compras'}</button>}
+          {rrhhEnabled && <button className="cash-button secondary" type="button" disabled={syncingRrhh} onClick={()=>void syncRrhh()}>{syncingRrhh?'Consultando RRHH…':'Importar liquidaciones aprobadas de RRHH'}</button>}
+        </div>}
+        {canDecide && consultaCompras && <OrdenesComprasPanel />}
 
         {storageError && <div className="cash-alert error" role="alert"><span>{storageError}</span><button type="button" onClick={refresh}>Reintentar</button></div>}
         {feedback && <div className={`cash-alert ${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}><span>{feedback.message}</span><button type="button" aria-label="Cerrar notificación" onClick={() => setFeedback(null)}>×</button></div>}

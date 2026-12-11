@@ -79,6 +79,36 @@ test('Compras REST: la sincronización dinámica omite las registradas y aísla 
   ]);
 });
 
+test('Compras REST: sincroniza desde un ID con la API actual y respeta las excepciones explícitas', async t => {
+  const cfg = config({ COMPRAS_REST_OC_ID_DESDE: '350', COMPRAS_REST_OC_PERMITIDAS: '348', COMPRAS_REST_SYNC_ENABLED: 'true' });
+  const cliente = new OrdenesComprasRestClient(cfg);
+  const procesadas = new Set(['348']);
+  const db = { query: async (_sql, params) => params
+    ? params[0].filter(id => procesadas.has(id)).map(id_oc => ({ id_oc })) : [{ existe: true }] };
+  const servicio = new OrdenesComprasRestService(db, cliente, {}, cfg);
+  const ordenes = [348, 349, 350].map(id_oc => ({ ...oc, id_oc }));
+  t.mock.method(global, 'fetch', async url => {
+    assert.equal(url.search, '?habilitada=true');
+    return response(ordenes);
+  });
+
+  const estado = await servicio.estado();
+  assert.equal(estado.oc_id_desde, 350);
+  assert.equal(estado.sincronizacion_automatica, true);
+  assert.deepEqual((await servicio.consultarFuente()).map(orden => orden.id_oc), [348, 350]);
+  await assert.rejects(() => servicio.importar('349'), error => error.getStatus() === 403);
+
+  servicio.importar = async id => {
+    assert.equal(procesadas.has(id), false);
+    procesadas.add(id);
+    return { creado: true, datos: { id_operacion: id } };
+  };
+  assert.deepEqual((await servicio.sincronizar()).resultados.map(r => r.id_oc), [350]);
+  assert.deepEqual((await servicio.sincronizar()).resultados, []);
+  ordenes.push({ ...oc, id_oc: 351 });
+  assert.deepEqual((await servicio.sincronizar()).resultados.map(r => r.id_oc), [351]);
+});
+
 test('Compras REST: exige contrato íntegro, enteros CLP y fechas reales',()=>{
   assert.deepEqual(validarOrdenCompraRest(oc),oc);
   for(const cambio of [{id_oc:'14'},{id_oc:0},{moneda:'USD'},{monto_total:119000.5},{monto_total:120000},{subtotal:-1},{fecha_recepcion_real:'2026-02-30'},{fecha_emision:'2026-02-30T10:00:00-03:00'},{fecha_emision:'2026-12-01'}]){

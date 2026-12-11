@@ -8,7 +8,7 @@ ficticios y las bases son locales; no se habilita el entorno compartido de Neon.
 ## Flujo
 
 1. Finanzas consulta las OC con `estado=COMPLETADA` y `habilitada_pago=true`.
-   El alcance se configura con una fecha de activación o con una lista de IDs.
+   El alcance se configura con una lista de IDs, un ID mínimo o una fecha de activación.
 2. Por cada OC nueva crea una cuenta por pagar por el total y una operación pendiente,
    sin factura ni movimiento de caja. Los tres registros y la recepción persistente
    de US14 se confirman en la misma transacción.
@@ -31,6 +31,7 @@ Configura el alcance y las credenciales en el archivo privado de cada entorno.
 | `COMPRAS_REST_ENABLED` | Habilita el cliente y el botón de importación. |
 | `COMPRAS_REST_OC_COMPLETADAS_DESDE` | Fecha y hora ISO 8601 con zona. Detecta las OC que pasan a Completada a partir de ese instante, según el historial de Compras. Si tiene valor, define el alcance de todas las importaciones. |
 | `COMPRAS_REST_OC_PERMITIDAS` | IDs explícitos separados por comas para seleccionar órdenes cuando la fecha de activación está vacía. |
+| `COMPRAS_REST_OC_ID_DESDE` | ID interno mínimo, inclusive. Se combina con los IDs explícitos cuando la fecha de activación está vacía. |
 | `COMPRAS_REST_BASE_URL` | Origen de su backend, sin `/api`, por ejemplo `http://host.docker.internal:3003`. El puerto es ilustrativo, por acordar. |
 | `COMPRAS_REST_API_KEY` | Clave privada de Compras; solo se envía en el header `X-Api-Key`. |
 | `COMPRAS_RESULTADOS_API_KEY` | Clave privada que Finanzas entrega a Compras para consultar el resultado financiero por OC. |
@@ -38,8 +39,8 @@ Configura el alcance y las credenciales en el archivo privado de cada entorno.
 | `COMPRAS_REST_SYNC_ENABLED` | Activa la importación periódica, sin aprobar pagos. |
 | `COMPRAS_REST_SYNC_INTERVALO_MS` | Intervalo configurable; 60000 ms por defecto, mínimo 5000. |
 
-El estado de la integración informa `seleccion_configurada`, `oc_permitidas` y
-`oc_completadas_desde`. Configurar el alcance habilita el botón de importación
+El estado de la integración informa `seleccion_configurada`, `oc_permitidas`,
+`oc_id_desde` y `oc_completadas_desde`. Configurar el alcance habilita el botón de importación
 y permite sincronizar las órdenes seleccionadas. Una importación individual fuera de alcance devuelve
 403. En el modo por fecha, cada sincronización verifica las nuevas candidatas
 por separado y conserva como pendientes las operaciones que se crean correctamente.
@@ -48,7 +49,11 @@ Este alcance limita nuevas importaciones; quitar un ID no borra ni anula una deu
 ya aceptada. Sus pagos pendientes siguen requiriendo la revalidación de la fuente.
 El modo por fecha también incluye órdenes emitidas antes de la activación que
 se completen después. La selección por fecha requiere el backend de Compras
-que publica `fecha_completada` del historial.
+que admite `completada_desde` y publica `fecha_completada` del historial.
+La API de Compras que solo admite `habilitada` funciona con la selección por ID.
+El ID mínimo se filtra en Finanzas. Una OC de ID anterior que se complete después
+solo entra si su ID está en la lista explícita. La sincronización por rango omite
+las órdenes ya importadas y crea solicitudes pendientes para las nuevas.
 
 La migración **16_integracion_compras_rest.sql** debe revisarse y ejecutarse primero
 en un entorno aislado. Agrega `finanzas.orden_compra_importada`, con la fuente
@@ -72,6 +77,7 @@ la importación no la adopta ni cambia su historial.
 
 Finanzas consulta a Compras:
 
+- `GET /api/integracion/finanzas/ordenes` para consultar todas las órdenes que expone Compras. Su API excluye los borradores.
 - `GET /api/integracion/finanzas/ordenes?habilitada=true`
 - `GET /api/integracion/finanzas/ordenes?habilitada=true&completada_desde=<fecha ISO con zona>`
 - `GET /api/integracion/finanzas/ordenes/:id_oc`
@@ -92,6 +98,7 @@ Rutas de Finanzas y sus credenciales:
 |---|---|---|
 | `GET /api/finanzas/integracion/compras/estado` | JWT ADMIN | Configuración y disponibilidad de la migración. |
 | `GET /api/finanzas/integracion/compras/ordenes` | JWT ADMIN | Consultar las OC externas seleccionadas y habilitadas sin importarlas. |
+| `GET /api/finanzas/integracion/compras/ordenes/catalogo` | JWT ADMIN | Consultar todas las OC expuestas por Compras, con folio, proveedor, estado, total y recepción. La consulta es de solo lectura. |
 | `POST /api/finanzas/integracion/compras/sincronizar` | JWT ADMIN | Importar las OC seleccionadas y habilitadas, con resultado por OC. |
 | `POST /api/finanzas/integracion/compras/ordenes/:id_oc/importar` | JWT ADMIN | Importar una OC. Devuelve `201` si es nueva, `200` si ya se registró o `409` ante conflicto. |
 | `GET /api/finanzas/integracion/compras/ordenes/:id_oc` | `X-Api-Key` de consulta de Compras o JWT ADMIN | Resultado financiero actual. |

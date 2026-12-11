@@ -25,7 +25,7 @@ export class IntegracionCrmController {
   }
 }
 
-type PeticionAutenticada = { user: { id: number } };
+type PeticionAutenticada = { user: { id: number; origen?: 'rrhh' } };
 
 @Controller('api/finanzas/notificaciones/crm')
 @Roles(Role.ADMIN)
@@ -33,13 +33,16 @@ export class NotificacionesCrmController {
   constructor(private readonly crm: SeguimientosCrmService) {}
 
   @Get()
-  listar(@Req() req: PeticionAutenticada, @Query('antes_de') antesDe?: string) {
-    return this.crm.listar(req.user.id, antesDe === undefined ? undefined : new IdFinanzasPipe().transform(antesDe));
+  listar(@Req() req: PeticionAutenticada, @Headers('authorization') autorizacion: string | undefined,
+    @Query('antes_de') antesDe?: string) {
+    const cursor = antesDe === undefined ? undefined : new IdFinanzasPipe().transform(antesDe);
+    return this.crm.listar(req.user.id, cursor, req.user.origen === 'rrhh' ? autorizacion : undefined);
   }
 
   @Get(':id')
-  obtener(@Req() req: PeticionAutenticada, @Param('id', IdFinanzasPipe) id: string) {
-    return this.crm.obtener(req.user.id, id);
+  obtener(@Req() req: PeticionAutenticada, @Param('id', IdFinanzasPipe) id: string,
+    @Headers('authorization') autorizacion: string | undefined) {
+    return this.crm.obtener(req.user.id, id, req.user.origen === 'rrhh' ? autorizacion : undefined);
   }
 
   @Post(':id/lectura')

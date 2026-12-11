@@ -7,17 +7,37 @@ export interface OrdenCompraRest {
   subtotal: number; impuesto: number; monto_total: number; moneda: 'CLP';
   fecha_emision: string; fecha_recepcion_real: string;
 }
+export interface OrdenCompraConsulta {
+  id_oc: number;
+  folio: string;
+  estado: string;
+  razon_social: string;
+  monto_total: number;
+  fecha_recepcion_real: string | null;
+}
 const incompatible = () => new ServiceUnavailableException('Compras devolvió datos incompatibles con el contrato REST de OC completadas.');
 const entero = (v: unknown, min = 1): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= 9999999999999;
+const ID_OC = /^[1-9]\d{0,12}$/;
 /** Lista explícita de OC; vacía significa ninguna, nunca todo el histórico. */
 export function seleccionOrdenesCompras(valor: unknown): ReadonlySet<string> {
   if (valor === undefined || valor === '') return new Set();
   if (typeof valor !== 'string') throw new ServiceUnavailableException('La selección de OC de Compras es inválida.');
   const ids = valor.split(',').map(id => id.trim());
-  if (ids.length > 5000 || ids.some(id => !/^[1-9]\d{0,12}$/.test(id) || !entero(Number(id)))) {
+  if (ids.length > 5000 || ids.some(id => !ID_OC.test(id) || !entero(Number(id)))) {
     throw new ServiceUnavailableException('COMPRAS_REST_OC_PERMITIDAS debe contener IDs positivos separados por comas.');
   }
   return new Set(ids);
+}
+export function primerIdOrdenesCompras(valor: unknown): number | undefined {
+  if (valor === undefined || valor === '') return undefined;
+  if (typeof valor !== 'string' || !ID_OC.test(valor)) {
+    throw new ServiceUnavailableException('COMPRAS_REST_OC_ID_DESDE debe ser un ID de OC positivo.');
+  }
+  return Number(valor);
+}
+
+export function ordenEnSeleccion(id: number, permitidas: ReadonlySet<string>, primerId?: number): boolean {
+  return permitidas.has(String(id)) || (primerId !== undefined && id >= primerId);
 }
 const texto = (v: unknown, max: number): v is string => typeof v === 'string' && !!v.trim() && v.length <= max;
 function fecha(v: unknown): v is string {
@@ -63,7 +83,7 @@ export function validarOrdenCompraRest(valor: unknown): OrdenCompraRest {
 export class OrdenesComprasRestClient {
   constructor(private readonly config: ConfigService) {}
   get habilitado() { return this.config.get('COMPRAS_REST_ENABLED') === 'true'; }
-  private async obtener(ruta: string, pagina?: number, desde?: string): Promise<unknown> {
+  private async obtener(ruta: string, pagina?: number, desde?: string, soloHabilitadas = true): Promise<unknown> {
     if (!this.habilitado) throw new ServiceUnavailableException('Integración REST de Compras deshabilitada.');
     const base = this.config.get<string>('COMPRAS_REST_BASE_URL');
     const clave = this.config.get<string>('COMPRAS_REST_API_KEY');
@@ -75,7 +95,7 @@ export class OrdenesComprasRestClient {
     }
     url.pathname = url.pathname.replace(/\/+$/, '') + '/api/integracion/finanzas/ordenes' + ruta;
     if (pagina !== undefined) {
-      url.searchParams.set('habilitada', 'true');
+      if (soloHabilitadas) url.searchParams.set('habilitada', 'true');
       if (desde !== undefined) url.searchParams.set('completada_desde', desde);
       // La primera consulta respeta la URL propuesta sin parámetros adicionales.
       if (pagina > 1) url.searchParams.set('page', String(pagina));
@@ -100,21 +120,35 @@ export class OrdenesComprasRestClient {
     }
     return validarOrdenCompraRest(origen);
   }
-  async listar(permitidas?: ReadonlySet<string>, desde?: string): Promise<OrdenCompraRest[]> {
+  async listar(permitidas?: ReadonlySet<string>, desde?: string, primerId?: number): Promise<OrdenCompraRest[]> {
     const ordenes = await this.listarElementos(desde);
-    return ordenes.filter(orden => !permitidas || permitidas.has(String(orden.id_oc))).map(validarOrdenCompraRest);
+    const seleccionadas = permitidas === undefined ? ordenes : ordenes.filter(orden => ordenEnSeleccion(orden.id_oc, permitidas, primerId));
+    return seleccionadas.map(validarOrdenCompraRest);
   }
   async listarIdsDesde(desde: string): Promise<string[]> {
     return (await this.listarElementos(desde)).map(orden => String(orden.id_oc));
   }
-  private async listarElementos(desde?: string): Promise<OrdenOrigen[]> {
+  async listarIdsSeleccionadas(permitidas: ReadonlySet<string>, primerId: number): Promise<string[]> {
+    const ordenes = await this.listarElementos();
+    return ordenes.filter(orden => ordenEnSeleccion(orden.id_oc, permitidas, primerId)).map(orden => String(orden.id_oc));
+  }
+  async listarCatalogo(): Promise<OrdenCompraConsulta[]> {
+    const ordenes = await this.listarElementos(undefined, false);
+    return ordenes.map(({ id_oc, folio, estado, razon_social, monto_total, fecha_recepcion_real }) => {
+      if (!texto(folio, 100) || !texto(estado, 50) || !texto(razon_social, 255)
+        || typeof monto_total !== 'number' || !Number.isFinite(monto_total) || monto_total < 0
+        || (fecha_recepcion_real !== null && !fecha(fecha_recepcion_real))) throw incompatible();
+      return { id_oc, folio, estado, razon_social, monto_total, fecha_recepcion_real };
+    }).sort((a, b) => b.id_oc - a.id_oc);
+  }
+  private async listarElementos(desde?: string, soloHabilitadas = true): Promise<OrdenOrigen[]> {
     const ordenes: OrdenOrigen[] = [];
     const ids = new Set<number>();
     let totalEsperado: number | undefined;
     let tamanoEsperado: number | undefined;
     let leidos = 0;
     for (let pagina = 1; pagina <= 50; pagina++) {
-      const respuesta = await this.obtener('', pagina, desde);
+      const respuesta = await this.obtener('', pagina, desde, soloHabilitadas);
       const directa = Array.isArray(respuesta);
       const sobre = respuesta as { items?: unknown; total?: unknown; page?: unknown; pageSize?: unknown } | null;
       const items = directa ? respuesta : sobre?.items;

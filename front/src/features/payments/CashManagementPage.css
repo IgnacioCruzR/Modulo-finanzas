@@ -270,6 +270,29 @@
   margin-bottom: 10px;
 }
 
+.cash-integration-actions,
+.cash-purchase-filters,
+.cash-purchase-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cash-purchase-filters {
+  margin-bottom: 10px;
+}
+
+.cash-purchase-filters > label:first-child {
+  flex: 0 1 320px;
+}
+
+.cash-purchase-pagination {
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 10px;
+  font-size: 12px;
+}
+
 .cash-search,
 .cash-filter-field {
   min-width: 0;
@@ -362,6 +385,10 @@
   border-collapse: collapse;
   text-align: left;
   font-size: 12px;
+}
+
+.cash-purchase-table {
+  min-width: 560px;
 }
 
 .cash-table th {

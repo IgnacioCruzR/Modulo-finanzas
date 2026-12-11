@@ -49,19 +49,23 @@ export type EventoSeguimientoCrm = EventoErp<
 
 export function adaptarEventoCrm(cuerpo: unknown): EventoSeguimientoCrm {
   const evento = validarDto(new EventoCrmDto(), cuerpo);
-  const datos = validarDto(new SeguimientoCrmDto(), evento.payload);
   return {
     id_evento: evento.id.toLowerCase(),
     ...PERMISO_SEGUIMIENTO_CRM,
     fecha: new Date(evento.occurredAt).toISOString(),
-    datos: {
-      id_seguimiento_crm: datos.idSeguimientoCrm,
-      id_interaccion: datos.idInteraccion,
-      id_cliente: datos.idCliente,
-      id_empleado: datos.idEmpleado,
-      fecha_programada: datos.fechaProgramada,
-      accion_requerida: datos.accionRequerida,
-      estado_crm: datos.estado,
-    },
+    datos: adaptarDatosSeguimiento(evento.payload),
+  };
+}
+
+export function adaptarDatosSeguimiento(cuerpo: unknown): DatosSeguimientoCrm {
+  const datos = validarDto(new SeguimientoCrmDto(), cuerpo);
+  return {
+    id_seguimiento_crm: datos.idSeguimientoCrm,
+    id_interaccion: datos.idInteraccion,
+    id_cliente: datos.idCliente,
+    id_empleado: datos.idEmpleado,
+    fecha_programada: datos.fechaProgramada,
+    accion_requerida: datos.accionRequerida,
+    estado_crm: datos.estado,
   };
 }
