@@ -67,7 +67,7 @@ const fieldId = (field: PaymentRequestField) => `pr-${field}`;
 const errorId = (field: PaymentRequestField) => `pr-${field}-error`;
 
 function formatDate(value: string) {
-  return dateFormat.format(new Date(`${value}T12:00:00`));
+  return value ? dateFormat.format(new Date(`${value}T12:00:00`)) : 'Sin fecha';
 }
 
 function operationLabel(value: OperationType | '') {
@@ -87,6 +87,7 @@ type ApiCuenta = {
   saldo_pendiente?: string | number | null;
   monto_total?: string | number | null;
   fecha_vencimiento?: string | null;
+  pago_total_requerido?: boolean;
 };
 
 function normalizeAccountOption(row: ApiCuenta, kind: 'cobrar' | 'pagar'): AccountOption {
@@ -103,12 +104,13 @@ function normalizeAccountOption(row: ApiCuenta, kind: 'cobrar' | 'pagar'): Accou
     outstandingBalance,
     dueDate: row.fecha_vencimiento ?? '',
     status,
+    fullPaymentRequired: row.pago_total_requerido === true,
   };
 }
 
 async function loadAccounts(operationType: OperationType): Promise<AccountOption[]> {
   if (operationType !== 'cobro' && operationType !== 'proveedor') return [];
-  const endpoint = operationType === 'cobro' ? '/cuentas-cobrar' : '/cuentas-pagar';
+  const endpoint = operationType === 'cobro' ? '/cuentas-cobrar' : '/cuentas-pagar/disponibles-para-solicitud';
   const rows = await api<ApiCuenta[]>(endpoint);
   return rows.map((row) => normalizeAccountOption(row, operationType === 'cobro' ? 'cobrar' : 'pagar'));
 }
@@ -160,6 +162,7 @@ function PaymentRequestPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
   const [submitError, setSubmitError] = useState('');
   const [registered, setRegistered] = useState<CreatePaymentRequestPayload | null>(null);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
+  const [accountStatus, setAccountStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   const errorSummaryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -168,20 +171,20 @@ function PaymentRequestPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
       setAccounts([]);
       return;
     }
+    setAccounts([]);
+    setAccountStatus('loading');
     loadAccounts(values.operationType)
       .then((loaded) => {
         if (!active) return;
         setAccounts(loaded);
-        if (values.accountId && !loaded.some((item) => String(item.id) === values.accountId)) {
-          setValues((current) => ({ ...current, accountId: '' }));
-        }
+        setAccountStatus('loaded');
       })
       .catch(() => {
         if (!active) return;
-        setAccounts([]);
+        setAccountStatus('error');
       });
     return () => { active = false; };
-  }, [values.operationType, values.accountId]);
+  }, [values.operationType]);
 
   const errors = useMemo(() => validatePaymentRequest(values, accounts), [values, accounts]);
   const visibleErrors = useMemo(() => {
@@ -198,6 +201,12 @@ function PaymentRequestPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
   const remainingBalance = account && amount !== null ? account.outstandingBalance - amount : null;
   const needsAccount = values.operationType === 'cobro' || values.operationType === 'proveedor';
   const accountLabel = values.operationType === 'cobro' ? 'Cuenta por cobrar' : 'Cuenta por pagar';
+  const noPayableAccounts = accountStatus === 'loaded' && !accountOptions.some(isPayable);
+  const accountHint = accountStatus === 'loading' ? 'Cargando cuentas…'
+    : accountStatus === 'error' ? 'No se pudieron cargar las cuentas. Recarga la página e inténtalo de nuevo.'
+    : noPayableAccounts && values.operationType === 'proveedor'
+      ? 'Las órdenes de compra importadas con una operación pendiente se revisan en Gestión de caja.'
+      : '';
   const summaryErrors = fieldOrder.filter((field) => visibleErrors[field]);
   const step = registered ? 3 : candidate ? 2 : 1;
 
@@ -366,15 +375,16 @@ function PaymentRequestPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
                       onChange={(event) => { update('accountId', event.target.value); markTouched('accountId'); }}
                       onBlur={() => markTouched('accountId')}
                       aria-invalid={Boolean(visibleErrors.accountId)}
-                      aria-describedby={describedBy('accountId')}
+                      aria-describedby={describedBy('accountId', accountHint ? 'pr-account-hint' : undefined)}
                     >
-                      <option value="">Selecciona una cuenta</option>
+                      <option value="">{noPayableAccounts ? 'Sin cuentas disponibles' : 'Selecciona una cuenta'}</option>
                       {accountOptions.map((item) => (
                         <option key={item.id} value={item.id} disabled={!isPayable(item)}>
                           #{item.id} · {item.originReference} · {item.counterparty} · {isPayable(item) ? `saldo ${currency.format(item.outstandingBalance)}` : item.status}
                         </option>
                       ))}
                     </select>
+                    {accountHint && <small className="pr-hint" id="pr-account-hint" role="status">{accountHint}</small>}
                     <FieldError field="accountId" errors={visibleErrors} />
                   </div>
                 )}
@@ -455,7 +465,9 @@ function PaymentRequestPage({ onNavigate }: { onNavigate: (page: FinancePage) =>
                     )}
                   </div>
                   {account && isPayable(account) && (
-                    <small className="pr-hint" id="pr-amount-hint">Saldo pendiente: {currency.format(account.outstandingBalance)}</small>
+                    <small className="pr-hint" id="pr-amount-hint">
+                      {account.fullPaymentRequired ? 'Pago total requerido · ' : ''}Saldo pendiente: {currency.format(account.outstandingBalance)}
+                    </small>
                   )}
                   <FieldError field="amount" errors={visibleErrors} />
                 </div>

@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { DataSource, EntityManager } from 'typeorm';
 import { conErroresDb } from '../errores-db';
 import { canonico, IdempotenciaService } from '../idempotencia/idempotencia.service';
-import { OrdenesComprasRestClient, seleccionOrdenesCompras } from './ordenes-rest.client';
+import { OrdenesComprasRestClient, corteOrdenesCompras, seleccionOrdenesCompras } from './ordenes-rest.client';
 
 type Consulta = Pick<DataSource, 'query'> | Pick<EntityManager, 'query'>;
 export interface ResultadoOrdenCompras {
@@ -18,27 +18,34 @@ export class OrdenesComprasRestService implements OnApplicationBootstrap, OnModu
   private sincronizando = false;
   constructor(private readonly db: DataSource, private readonly client: OrdenesComprasRestClient,
     private readonly idempotencia: IdempotenciaService, private readonly config: ConfigService) {}
-  private async disponible() {
+  get habilitada() { return this.client.habilitado; }
+  async disponible() {
     const [{ existe }] = await this.db.query("SELECT to_regclass('finanzas.orden_compra_importada') IS NOT NULL AS existe");
     return Boolean(existe);
   }
   async estado() {
-    const permitidas = this.seleccion();
+    const desde = this.completadasDesde();
+    const permitidas = desde === undefined ? [...this.seleccion()] : [];
+    const seleccionConfigurada = desde !== undefined || permitidas.length > 0;
     return { habilitada: this.client.habilitado, migracion: await this.disponible() ? 'aplicada' : '16-pendiente',
-      seleccion_configurada: permitidas.size > 0, oc_permitidas: [...permitidas],
-      sincronizacion_automatica: this.client.habilitado && permitidas.size > 0 && this.config.get('COMPRAS_REST_SYNC_ENABLED') === 'true',
+      seleccion_configurada: seleccionConfigurada, oc_permitidas: permitidas, oc_completadas_desde: desde ?? null,
+      sincronizacion_automatica: this.client.habilitado && seleccionConfigurada && this.config.get('COMPRAS_REST_SYNC_ENABLED') === 'true',
       contrato: 'oc-completadas-rest', resultados: 'consulta-con-jwt-admin', pagos: 'completos' };
   }
+  private completadasDesde() { return corteOrdenesCompras(this.config.get('COMPRAS_REST_OC_COMPLETADAS_DESDE')); }
   private async exigirMigracion() {
     if (!await this.disponible()) throw new ServiceUnavailableException('Falta aplicar 16_integracion_compras_rest.sql en el entorno aislado.');
   }
   private seleccion() { return seleccionOrdenesCompras(this.config.get('COMPRAS_REST_OC_PERMITIDAS')); }
   private exigirSeleccion() {
     const ids = this.seleccion();
-    if (ids.size === 0) throw new ServiceUnavailableException('Selecciona explícitamente las OC permitidas antes de importar; el histórico no se importa automáticamente.');
+    if (ids.size === 0) throw new ServiceUnavailableException('Configura las OC permitidas o la fecha de activación antes de importar.');
     return ids;
   }
-  consultarFuente() { return this.client.listar(this.exigirSeleccion()); }
+  consultarFuente() {
+    const desde = this.completadasDesde();
+    return desde === undefined ? this.client.listar(this.exigirSeleccion()) : this.client.listar(undefined, desde);
+  }
   private async resultado(q: Consulta, id: string): Promise<ResultadoOrdenCompras> {
     const [r] = await q.query(`SELECT c.id_oc::text,c.id_cxp::text,o.id_operacion::text,
       jsonb_build_object('estado',c.estado,'monto_total',c.monto_total::text,'saldo_pendiente',c.saldo_pendiente::text) AS obligacion,
@@ -55,8 +62,9 @@ export class OrdenesComprasRestService implements OnApplicationBootstrap, OnModu
   async consultar(id: string) { await this.exigirMigracion(); return this.resultado(this.db, id); }
   async importar(id: string) {
     await this.exigirMigracion();
-    if (!this.exigirSeleccion().has(id)) throw new ForbiddenException('La OC no está incluida en la selección de importación de Finanzas.');
-    const r = await this.client.orden(id);
+    const desde = this.completadasDesde();
+    if (desde === undefined && !this.exigirSeleccion().has(id)) throw new ForbiddenException('La OC no está incluida en la selección de importación de Finanzas.');
+    const r = await this.client.orden(id, desde);
     return conErroresDb(this.logger, () => this.idempotencia.procesar<ResultadoOrdenCompras>({
       emisor: 'compras', tipo: 'oc.completada.rest', claveEvento: `oc-rest:${id}`, claveNegocio: id, evento: r, negocio: r,
     }, async m => {
@@ -82,19 +90,33 @@ export class OrdenesComprasRestService implements OnApplicationBootstrap, OnModu
   async sincronizar() {
     await this.exigirMigracion();
     const resultados: { id_oc: number; creado?: boolean; id_operacion?: string; error?: string; estado_http?: number }[] = [];
-    for (const r of await this.consultarFuente()) {
+    const desde = this.completadasDesde();
+    const ids = desde === undefined ? (await this.consultarFuente()).map(r => String(r.id_oc)) : await this.nuevasDesde(desde);
+    for (const id of ids) {
       try {
-        const resultado = await this.importar(String(r.id_oc));
-        resultados.push({ id_oc: r.id_oc, creado: resultado.creado, id_operacion: resultado.datos.id_operacion });
+        const resultado = await this.importar(id);
+        resultados.push({ id_oc: Number(id), creado: resultado.creado, id_operacion: resultado.datos.id_operacion });
       } catch (e) {
-        resultados.push({ id_oc: r.id_oc, error: e instanceof HttpException ? e.message : 'No se pudo importar la OC.', estado_http: e instanceof HttpException ? e.getStatus() : 500 });
+        resultados.push({ id_oc: Number(id), error: e instanceof HttpException ? e.message : 'No se pudo importar la OC.', estado_http: e instanceof HttpException ? e.getStatus() : 500 });
       }
     }
     return { resultados };
   }
+  private async nuevasDesde(desde: string): Promise<string[]> {
+    const ids = await this.client.listarIdsDesde(desde);
+    if (!ids.length) return ids;
+    const registradas: { id_oc: string }[] = await this.db.query(
+      'SELECT id_oc::text FROM finanzas.orden_compra_importada WHERE id_oc = ANY($1::bigint[])', [ids],
+    );
+    const existentes = new Set(registradas.map(orden => orden.id_oc));
+    return ids.filter(id => !existentes.has(id));
+  }
   onApplicationBootstrap() {
     if (!this.client.habilitado || this.config.get('COMPRAS_REST_SYNC_ENABLED') !== 'true') return;
-    if (this.seleccion().size === 0) { this.logger.warn('Sincronización de Compras detenida: no hay OC seleccionadas.'); return; }
+    if (this.completadasDesde() === undefined && this.seleccion().size === 0) {
+      this.logger.warn('Sincronización de Compras detenida: falta configurar el alcance de importación.');
+      return;
+    }
     const intervalo = Number(this.config.get('COMPRAS_REST_SYNC_INTERVALO_MS') ?? 60000);
     if (!Number.isInteger(intervalo) || intervalo < 5000 || intervalo > 3600000) throw new Error('Intervalo de Compras REST inválido.');
     this.timer = setInterval(() => {

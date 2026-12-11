@@ -26,6 +26,7 @@ export interface AccountOption {
   outstandingBalance: number;
   dueDate: string;
   status: AccountStatus;
+  fullPaymentRequired?: boolean;
 }
 
 /** Valores del formulario tal como los escribe la persona (texto sin convertir). */

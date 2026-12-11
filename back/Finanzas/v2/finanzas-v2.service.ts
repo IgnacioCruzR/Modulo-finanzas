@@ -66,6 +66,22 @@ export class FinanzasV2Service {
        WHERE ($1::text IS NULL OR estado=$1) AND ($2::bigint IS NULL OR ${c.origen}=$2) ORDER BY ${c.pk} DESC`,
       [filtros.estado ?? null, (tipo === 'cobrar' ? filtros.venta : filtros.orden_compra) ?? null]));
   }
+  listarCuentasParaSolicitud() {
+    return this.operation(async () => {
+      const migracion = await this.comprasRest.disponible();
+      const importada = migracion ? 'i.id_cxp IS NOT NULL' : 'FALSE';
+      const vinculo = migracion ? 'LEFT JOIN finanzas.orden_compra_importada i USING (id_cxp)' : '';
+      return this.db.query(
+        `SELECT c.*, c.fecha_vencimiento::text AS fecha_vencimiento, ${importada} AS pago_total_requerido
+         FROM finanzas.cuenta_pagar c ${vinculo}
+         WHERE c.estado IN ('pendiente', 'parcial') AND c.saldo_pendiente > 0
+         AND CASE WHEN ${importada} THEN $1::boolean AND NOT EXISTS (
+           SELECT 1 FROM finanzas.operacion_financiera o
+           WHERE o.id_cxp=c.id_cxp AND o.estado IN ('pendiente', 'ejecutada')
+         ) ELSE $2::boolean END
+         ORDER BY c.id_cxp DESC`, [this.comprasRest.habilitada, this.externos.tieneAdaptador('orden_compra')]);
+    });
+  }
   obtenerCuenta(tipo: TipoCuenta, id: string) {
     return this.operation(async () => {
       const c = CUENTAS[tipo];
@@ -111,6 +127,9 @@ export class FinanzasV2Service {
     const c = CUENTAS[tipo];
     const [cuenta] = await this.db.query(`SELECT ${c.origen} AS origen FROM ${c.tabla} WHERE ${c.pk}=$1`, [o.id_cxc ?? o.id_cxp]);
     if (!cuenta) throw new NotFoundException('Obligación no encontrada.');
+    if (tipo === 'pagar' && !this.externos.tieneAdaptador('orden_compra')) {
+      throw new ServiceUnavailableException(`La cuenta de la OC #${cuenta.origen} requiere conciliación con Compras antes de registrar o aprobar un pago.`);
+    }
     await this.externos.validar(tipo === 'cobrar' ? 'venta' : 'orden_compra', cuenta.origen);
   }
   private async validarObligacion(m: EntityManager, o: Pick<OperacionFila, 'id_cxc' | 'id_cxp' | 'monto'>) {

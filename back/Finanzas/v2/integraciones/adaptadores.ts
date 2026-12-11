@@ -33,6 +33,7 @@ function configurarAdaptador<T = never>(config: ConfigService, fuente: typeof FU
   const modo = modoIntegracion(config);
   const seleccionado = config.get<string>(`${fuente.clave}_ADAPTER`) || (modo === 'local-fixtures' ? 'fixture' : 'pendiente');
   const noDisponible = (motivo: string): AdaptadorReferencia<T> => ({
+    configurado: false,
     async consultar() { throw new ServiceUnavailableException(`${fuente.modulo}: ${motivo}`); },
   });
 

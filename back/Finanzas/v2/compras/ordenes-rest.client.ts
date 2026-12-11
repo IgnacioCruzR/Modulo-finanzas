@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 export interface OrdenCompraRest {
@@ -24,6 +24,20 @@ function fecha(v: unknown): v is string {
   return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
     && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
 }
+function fechaHora(v: unknown): v is string {
+  return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(v)
+    && fecha(v.slice(0, 10)) && Number.isFinite(Date.parse(v));
+}
+export function corteOrdenesCompras(valor: unknown): string | undefined {
+  if (valor === undefined || valor === '') return undefined;
+  if (!fechaHora(valor)) throw new ServiceUnavailableException('COMPRAS_REST_OC_COMPLETADAS_DESDE debe ser una fecha y hora ISO con zona.');
+  return new Date(valor).toISOString();
+}
+function completadaDesde(orden: Record<string, unknown>, desde: string): boolean {
+  if (orden.fecha_completada === null) return false;
+  if (!fechaHora(orden.fecha_completada)) throw incompatible();
+  return Date.parse(orden.fecha_completada) >= Date.parse(desde);
+}
 /** No redondea montos ni deduce habilitación: exige ambas señales del contrato. */
 export function validarOrdenCompraRest(valor: unknown): OrdenCompraRest {
   if (!valor || typeof valor !== 'object' || Array.isArray(valor)) throw incompatible();
@@ -33,9 +47,7 @@ export function validarOrdenCompraRest(valor: unknown): OrdenCompraRest {
     || !entero(r.subtotal, 0) || !entero(r.impuesto, 0) || !entero(r.monto_total)
     || r.subtotal + r.impuesto !== r.monto_total || r.moneda !== 'CLP'
     || typeof r.estado !== 'string' || typeof r.habilitada_pago !== 'boolean'
-    || !fecha(r.fecha_recepcion_real) || typeof r.fecha_emision !== 'string'
-    || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(r.fecha_emision)
-    || !fecha(r.fecha_emision.slice(0, 10)) || !Number.isFinite(Date.parse(r.fecha_emision))) throw incompatible();
+    || !fecha(r.fecha_recepcion_real) || !fechaHora(r.fecha_emision)) throw incompatible();
   if (r.estado !== 'COMPLETADA' || r.habilitada_pago !== true) {
     throw new ConflictException('La OC no está COMPLETADA y habilitada para pago.');
   }
@@ -51,12 +63,12 @@ export function validarOrdenCompraRest(valor: unknown): OrdenCompraRest {
 export class OrdenesComprasRestClient {
   constructor(private readonly config: ConfigService) {}
   get habilitado() { return this.config.get('COMPRAS_REST_ENABLED') === 'true'; }
-  private async obtener(ruta: string, pagina?: number): Promise<unknown> {
+  private async obtener(ruta: string, pagina?: number, desde?: string): Promise<unknown> {
     if (!this.habilitado) throw new ServiceUnavailableException('Integración REST de Compras deshabilitada.');
     const base = this.config.get<string>('COMPRAS_REST_BASE_URL');
     const clave = this.config.get<string>('COMPRAS_REST_API_KEY');
     const timeout = Number(this.config.get('COMPRAS_REST_TIMEOUT_MS') ?? 5000);
-    const url = base ? URL.parse(base) : null;
+    const url = base && URL.canParse(base) ? new URL(base) : null;
     if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash
       || !clave || /[\r\n]/.test(clave) || !Number.isInteger(timeout) || timeout < 1 || timeout > 30000) {
       throw new ServiceUnavailableException('Falta configurar correctamente la URL, clave o tiempo de espera de Compras.');
@@ -64,6 +76,7 @@ export class OrdenesComprasRestClient {
     url.pathname = url.pathname.replace(/\/+$/, '') + '/api/integracion/finanzas/ordenes' + ruta;
     if (pagina !== undefined) {
       url.searchParams.set('habilitada', 'true');
+      if (desde !== undefined) url.searchParams.set('completada_desde', desde);
       // La primera consulta respeta la URL propuesta sin parámetros adicionales.
       if (pagina > 1) url.searchParams.set('page', String(pagina));
     }
@@ -78,20 +91,30 @@ export class OrdenesComprasRestClient {
     }
     return respuesta.json().catch(() => { throw incompatible(); });
   }
-  async orden(id: string) {
+  async orden(id: string, desde?: string) {
     if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) throw incompatible();
-    const r = validarOrdenCompraRest(await this.obtener('/' + encodeURIComponent(id)));
-    if (String(r.id_oc) !== id) throw incompatible();
-    return r;
+    const origen = await this.obtener('/' + encodeURIComponent(id));
+    if (!esOrden(origen) || String(origen.id_oc) !== id) throw incompatible();
+    if (desde !== undefined && !completadaDesde(origen, desde)) {
+      throw new ForbiddenException('La OC no se completó dentro del período de importación de Finanzas.');
+    }
+    return validarOrdenCompraRest(origen);
   }
-  async listar(permitidas?: ReadonlySet<string>): Promise<OrdenCompraRest[]> {
-    const ordenes: OrdenCompraRest[] = [];
+  async listar(permitidas?: ReadonlySet<string>, desde?: string): Promise<OrdenCompraRest[]> {
+    const ordenes = await this.listarElementos(desde);
+    return ordenes.filter(orden => !permitidas || permitidas.has(String(orden.id_oc))).map(validarOrdenCompraRest);
+  }
+  async listarIdsDesde(desde: string): Promise<string[]> {
+    return (await this.listarElementos(desde)).map(orden => String(orden.id_oc));
+  }
+  private async listarElementos(desde?: string): Promise<OrdenOrigen[]> {
+    const ordenes: OrdenOrigen[] = [];
     const ids = new Set<number>();
     let totalEsperado: number | undefined;
     let tamanoEsperado: number | undefined;
     let leidos = 0;
     for (let pagina = 1; pagina <= 50; pagina++) {
-      const respuesta = await this.obtener('', pagina);
+      const respuesta = await this.obtener('', pagina, desde);
       const directa = Array.isArray(respuesta);
       const sobre = respuesta as { items?: unknown; total?: unknown; page?: unknown; pageSize?: unknown } | null;
       const items = directa ? respuesta : sobre?.items;
@@ -104,13 +127,10 @@ export class OrdenesComprasRestClient {
         totalEsperado = total; tamanoEsperado = tamano;
       } else if (pagina !== 1) throw incompatible();
       for (const item of items) {
-        if (!item || typeof item !== 'object' || !entero(item.id_oc)) throw incompatible();
+        if (!esOrden(item)) throw incompatible();
         if (ids.has(item.id_oc)) throw incompatible();
         ids.add(item.id_oc);
-        // No valida/importa datos históricos fuera de la selección aprobada.
-        if (permitidas && !permitidas.has(String(item.id_oc))) continue;
-        const r = validarOrdenCompraRest(item);
-        ordenes.push(r);
+        if (desde === undefined || completadaDesde(item, desde)) ordenes.push(item);
       }
       leidos += items.length;
       if (directa || leidos === totalEsperado) return ordenes;
@@ -118,4 +138,9 @@ export class OrdenesComprasRestClient {
     }
     throw new ServiceUnavailableException('El listado de Compras supera el límite de páginas de este MVP.');
   }
+}
+
+type OrdenOrigen = Record<string, unknown> & { id_oc: number };
+function esOrden(valor: unknown): valor is OrdenOrigen {
+  return !!valor && typeof valor === 'object' && 'id_oc' in valor && entero(valor.id_oc);
 }

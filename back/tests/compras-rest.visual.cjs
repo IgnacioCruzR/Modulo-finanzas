@@ -37,6 +37,17 @@ if(process.env.FINANZAS_TEST_ISOLATED!=='1')throw new Error('Solo entorno aislad
   assert.equal(registros[1].estado_deuda,'pendiente');assert.equal(registros[1].estado_pago,'rechazada');assert.equal(registros[1].monto_registrado,null);assert.deepEqual(errores,[]);
   // Regresión de la fusión: indicadores de main, marca/perfil y notificaciones CRM.
   await page.setViewportSize({width:1440,height:1050});
+  await page.getByRole('button',{name:'Registrar pago',exact:true}).click();
+  await page.getByText('Pago a proveedor',{exact:true}).click();
+  const selector=page.getByLabel(/Cuenta por pagar/);
+  const reintento=selector.locator('option').filter({hasText:/OC #23\b/});
+  await reintento.waitFor({state:'attached'});
+  assert.equal(await selector.locator('option').filter({hasText:/OC #(19|22)\b/}).count(),0);
+  const idReintento=await reintento.getAttribute('value');
+  await selector.selectOption({value:idReintento});
+  assert.equal(await selector.inputValue(),idReintento);
+  assert.match(await page.locator('#pr-amount-hint').textContent(),/Pago total requerido/);
+  await page.getByText('Sin fecha',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Dashboard',exact:true}).click();
   await page.getByRole('heading',{name:'Saldo actual de caja',exact:true}).waitFor();
   assert.equal(await page.locator('.metric-card').count(),6);

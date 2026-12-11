@@ -7,8 +7,8 @@ ficticios y las bases son locales; no se habilita el entorno compartido de Neon.
 
 ## Flujo
 
-1. Finanzas consulta las OC con `estado=COMPLETADA` y `habilitada_pago=true`,
-   exclusivamente dentro de la lista de IDs permitidos configurada por Finanzas.
+1. Finanzas consulta las OC con `estado=COMPLETADA` y `habilitada_pago=true`.
+   El alcance se configura con una fecha de activación o con una lista de IDs.
 2. Por cada OC nueva crea una cuenta por pagar por el total y una operación pendiente,
    sin factura ni movimiento de caja. Los tres registros y la recepción persistente
    de US14 se confirman en la misma transacción.
@@ -24,12 +24,13 @@ Finanzas autoriza el pago, no aprueba ni modifica la OC.
 ## Configuración y persistencia
 
 La integración y la consulta periódica están deshabilitadas por defecto.
-No se modificaron `.env` reales ni se aplicó la migración en Neon.
+Configura el alcance y las credenciales en el archivo privado de cada entorno.
 
 | Variable | Uso |
 |---|---|
 | `COMPRAS_REST_ENABLED` | Habilita el cliente y el botón de importación. |
-| `COMPRAS_REST_OC_PERMITIDAS` | IDs explícitos separados por comas. Vacía = ninguna OC importable, incluso por importación individual. No admite `*`. |
+| `COMPRAS_REST_OC_COMPLETADAS_DESDE` | Fecha y hora ISO 8601 con zona. Detecta las OC que pasan a Completada a partir de ese instante, según el historial de Compras. Si tiene valor, define el alcance de todas las importaciones. |
+| `COMPRAS_REST_OC_PERMITIDAS` | IDs explícitos separados por comas para seleccionar órdenes cuando la fecha de activación está vacía. |
 | `COMPRAS_REST_BASE_URL` | Origen de su backend, sin `/api`, por ejemplo `http://host.docker.internal:3003`. El puerto es ilustrativo, por acordar. |
 | `COMPRAS_REST_API_KEY` | Clave privada de Compras; solo se envía en el header `X-Api-Key`. |
 | `COMPRAS_RESULTADOS_API_KEY` | Clave privada que Finanzas entrega a Compras para consultar el resultado financiero por OC. |
@@ -37,25 +38,25 @@ No se modificaron `.env` reales ni se aplicó la migración en Neon.
 | `COMPRAS_REST_SYNC_ENABLED` | Activa la importación periódica, sin aprobar pagos. |
 | `COMPRAS_REST_SYNC_INTERVALO_MS` | Intervalo configurable; 60000 ms por defecto, mínimo 5000. |
 
-El estado de la integración informa `seleccion_configurada` y `oc_permitidas`.
-Sin selección, la sincronización/importación no consulta Compras ni crea deudas;
-el botón permanece oculto. Una importación individual fuera de selección devuelve
-403. Los datos de OC no seleccionadas se descartan antes de validar importes/fechas,
-para que datos históricos incompatibles no bloqueen las OC elegidas.
+El estado de la integración informa `seleccion_configurada`, `oc_permitidas` y
+`oc_completadas_desde`. Configurar el alcance habilita el botón de importación
+y permite sincronizar las órdenes seleccionadas. Una importación individual fuera de alcance devuelve
+403. En el modo por fecha, cada sincronización verifica las nuevas candidatas
+por separado y conserva como pendientes las operaciones que se crean correctamente.
 
 Este alcance limita nuevas importaciones; quitar un ID no borra ni anula una deuda
 ya aceptada. Sus pagos pendientes siguen requiriendo la revalidación de la fuente.
-No se deduce que una OC es nueva por su ID o por su fecha de emisión: el criterio
-de incorporación de compras históricas debe acordarse con ambos equipos.
+El modo por fecha también incluye órdenes emitidas antes de la activación que
+se completen después. La selección por fecha requiere el backend de Compras
+que publica `fecha_completada` del historial.
 
 La migración **16_integracion_compras_rest.sql** debe revisarse y ejecutarse primero
 en un entorno aislado. Agrega `finanzas.orden_compra_importada`, con la fuente
 inmutable y una FK interna a la cuenta por pagar. No crea FK hacia Compras ni
 reinterpreta obligaciones anteriores. La cuenta central conserva `UNIQUE(id_oc)`.
 
-En el Compose de presentación, el SQL de inicialización incorpora 15 únicamente al
-crear una base nueva. Cambiar el código no actualiza un volumen ya inicializado.
-No recrear ni borrar volúmenes para actualizar una base con datos.
+El Compose de presentación ejecuta la migración 16 al inicializar una base nueva.
+Aplica la migración por separado para actualizar un volumen que ya contiene datos.
 
 La importación usa la clave persistente `oc-rest:<id_oc>` y el tipo `oc.completada.rest`.
 Es una identidad local para las consultas repetidas, no un evento enviado por Compras.
@@ -72,6 +73,7 @@ la importación no la adopta ni cambia su historial.
 Finanzas consulta a Compras:
 
 - `GET /api/integracion/finanzas/ordenes?habilitada=true`
+- `GET /api/integracion/finanzas/ordenes?habilitada=true&completada_desde=<fecha ISO con zona>`
 - `GET /api/integracion/finanzas/ordenes/:id_oc`
 
 Se exige el JSON propuesto: IDs numéricos, proveedor, folio, montos enteros CLP,

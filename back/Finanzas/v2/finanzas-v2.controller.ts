@@ -61,6 +61,8 @@ export class FinanzasV2Controller {
   @Roles(Role.ADMIN, Role.CAJERO)
   @Get('cuentas-pagar') cuentasPagar(@Query() f: FiltrosCuentaDto) { return this.service.listarCuentas('pagar', f); }
   @Roles(Role.ADMIN, Role.CAJERO)
+  @Get('cuentas-pagar/disponibles-para-solicitud') cuentasPagarParaSolicitud() { return this.service.listarCuentasParaSolicitud(); }
+  @Roles(Role.ADMIN, Role.CAJERO)
   @Get('cuentas-pagar/:id') cuentaPagar(@Param('id', IdFinanzasPipe) id: string) { return this.service.obtenerCuenta('pagar', id); }
   @Roles(Role.ADMIN)
   @Post('cuentas-pagar') crearCuentaPagar(@Body() d: CrearCuentaPagarDto) { return this.service.crearCuenta('pagar', d); }

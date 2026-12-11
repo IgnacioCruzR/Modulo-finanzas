@@ -4,6 +4,7 @@ export type FalloReferencia = Exclude<ResultadoReferencia, 'valida'>;
 
 // El adaptador del dueño confirma identidad y elegibilidad para Finanzas.
 export interface AdaptadorReferencia<Detalle = never> {
+  configurado?: boolean;
   consultar(id: string): Promise<ResultadoReferencia>;
   consultarDetalle?(id: string): Promise<Detalle | FalloReferencia>;
 }

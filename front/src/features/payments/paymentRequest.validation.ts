@@ -79,6 +79,8 @@ export function validatePaymentRequest(values: PaymentRequestFormValues, account
   else if (amount > MAX_AMOUNT) errors.amount = 'El monto supera el máximo permitido.';
   else if (account && isPayable(account) && amount > account.outstandingBalance) {
     errors.amount = 'El monto no puede superar el saldo pendiente de la cuenta.';
+  } else if (account?.fullPaymentRequired && amount !== account.outstandingBalance) {
+    errors.amount = 'Esta orden de compra requiere el pago del saldo total.';
   }
 
   if (!values.method || !paymentMethods.includes(values.method)) {

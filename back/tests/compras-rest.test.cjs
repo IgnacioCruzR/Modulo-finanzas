@@ -31,6 +31,54 @@ test('Compras REST: ignora OC históricas no seleccionadas sin validar sus impor
   }finally{global.fetch=original;}
 });
 
+test('Compras REST: el corte usa la fecha de cierre, también en la importación individual', async () => {
+  const original = global.fetch;
+  const desde = '2026-12-11T12:00:00.000Z';
+  const nueva = { ...oc, fecha_completada: desde };
+  const historica = { ...oc, id_oc: 13, fecha_completada: '2026-12-11T11:59:59Z' };
+  const sinHistorial = { ...oc, id_oc: 12, fecha_completada: null };
+  const cliente = new OrdenesComprasRestClient(config());
+  try {
+    global.fetch = async url => {
+      assert.equal(new URL(url).searchParams.get('completada_desde'), desde);
+      return response([historica, sinHistorial, nueva, { ...nueva, id_oc: 15, monto_total: 99.5 }]);
+    };
+    assert.deepEqual(await cliente.listarIdsDesde(desde), ['14', '15']);
+    global.fetch = async () => response(historica);
+    await assert.rejects(() => cliente.orden('13', desde), e => e.getStatus() === 403);
+    global.fetch = async () => response(oc);
+    await assert.rejects(() => cliente.orden('14', desde), e => e.getStatus() === 503);
+    global.fetch = async () => response(nueva);
+    assert.deepEqual(await cliente.orden('14', desde), oc);
+    assert.deepEqual(await cliente.orden('14'), oc);
+  } finally {
+    global.fetch = original;
+  }
+});
+
+test('Compras REST: la sincronización dinámica omite las registradas y aísla fallos por OC', async () => {
+  const desde = '2026-12-11T12:00:00.000Z';
+  const db = { query: async (_sql, params) => params ? [{ id_oc: '14' }] : [{ existe: true }] };
+  const client = { habilitado: true, listarIdsDesde: async corte => {
+    assert.equal(corte, desde);
+    return ['14', '15', '16'];
+  } };
+  const servicio = new OrdenesComprasRestService(db, client, {}, config({
+    COMPRAS_REST_OC_COMPLETADAS_DESDE: desde, COMPRAS_REST_SYNC_ENABLED: 'true',
+  }));
+  servicio.importar = async id => {
+    assert.notEqual(id, '14');
+    if (id === '15') throw new Error('Datos incompatibles');
+    return { creado: true, datos: { id_operacion: '7' } };
+  };
+  assert.equal((await servicio.estado()).sincronizacion_automatica, true);
+  const { resultados } = await servicio.sincronizar();
+  assert.deepEqual(resultados.map(({ id_oc, estado_http, creado }) => ({ id_oc, estado_http, creado })), [
+    { id_oc: 15, estado_http: 500, creado: undefined },
+    { id_oc: 16, estado_http: undefined, creado: true },
+  ]);
+});
+
 test('Compras REST: exige contrato íntegro, enteros CLP y fechas reales',()=>{
   assert.deepEqual(validarOrdenCompraRest(oc),oc);
   for(const cambio of [{id_oc:'14'},{id_oc:0},{moneda:'USD'},{monto_total:119000.5},{monto_total:120000},{subtotal:-1},{fecha_recepcion_real:'2026-02-30'},{fecha_emision:'2026-02-30T10:00:00-03:00'},{fecha_emision:'2026-12-01'}]){

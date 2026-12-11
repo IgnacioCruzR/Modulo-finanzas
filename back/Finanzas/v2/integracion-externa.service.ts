@@ -13,6 +13,8 @@ export class IntegracionExternaService {
 
   get modo() { return modoIntegracion(this.config); }
 
+  tieneAdaptador(recurso: RecursoExterno): boolean { return this.adaptadores[recurso].configurado !== false; }
+
   private normalizarId(id: string | number): string {
     const valor = String(id);
     if ((typeof id === 'number' && !Number.isSafeInteger(id))

@@ -1,3 +1,4 @@
+require('reflect-metadata');
 const {test}=require('node:test');const assert=require('node:assert/strict');const {Client}=require('pg');
 if(process.env.FINANZAS_TEST_ISOLATED!=='1'||process.env.DB_HOST!=='db'||process.env.DB_NAME!=='erp_local'||process.env.COMPRAS_REST_BASE_URL!=='http://compras:3100')throw new Error('Solo PostgreSQL y Compras simuladas aislados.');
 const base='http://127.0.0.1:3000/api/finanzas';
@@ -86,6 +87,21 @@ test('Compras REST: ciclo financiero, atomicidad, concurrencia e historial',asyn
    const rechazado=await resultado(15);assert.equal(rechazado.obligacion.estado,'pendiente');assert.equal(rechazado.obligacion.saldo_pendiente,'119000.00');assert.equal(rechazado.pago.estado,'rechazada');assert.equal(rechazado.pago.motivo_rechazo,'Documentación pendiente de revisar');assert.equal(rechazado.pago.id_mov_fin,null);
    assert.equal((await huella()).saldo,antes.saldo);
    const tras=await huella();const sync=await req('/integracion/compras/sincronizar',{});assert.ok(sync.resultados.every(x=>x.creado===false));assert.deepEqual(await huella(),tras);
+  });
+  await t.test('el formulario ofrece reintentos y conserva las cuentas históricas solo con su adaptador configurado', async () => {
+   const ruta = '/cuentas-pagar/disponibles-para-solicitud';
+   const disponibles = await req(ruta);
+   assert.deepEqual(disponibles.map(c => [c.id_oc, c.pago_total_requerido]), [['15', true], ['7001', false]]);
+   const { FinanzasV2Service } = require('../dist/Finanzas/v2/finanzas-v2.service');
+   const consultas = { query: async (sql, params) => (await db.query(sql, params)).rows };
+   const historicoPendiente = { tieneAdaptador: () => false };
+   const comprasRest = { habilitada: true, disponible: async () => true, validarCuentaImportada: async () => false };
+   const finanzas = new FinanzasV2Service(consultas, historicoPendiente, undefined, undefined, comprasRest);
+   assert.deepEqual((await finanzas.listarCuentasParaSolicitud()).map(c => c.id_oc), ['15']);
+   const anterior = (await req('/cuentas-pagar?orden_compra=7001'))[0];
+   assert.equal(anterior.id_oc, '7001');
+   await assert.rejects(() => finanzas.crearOperacion({ id_cxp: Number(anterior.id_cxp), monto: 100 }),
+    error => error.getStatus() === 503 && error.message.includes('OC #7001 requiere conciliación'));
   });
   await t.test('revalida OC: cancelada, modificada y servidor caído bloquean pago sin efectos',async()=>{
    const c=await importar(16),m=await importar(17),f=await importar(21);
