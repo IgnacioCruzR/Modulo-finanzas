@@ -1,0 +1,134 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
+  "name": "pendientes",
+  "position": {
+    "x": 810,
+    "y": 420,
+    "z": 11,
+    "height": 290,
+    "width": 460,
+    "tabOrder": 11
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_operaciones_pendientes"
+                    }
+                  },
+                  "Property": "id_operacion"
+                }
+              },
+              "queryRef": "v_operaciones_pendientes.id_operacion",
+              "nativeQueryRef": "id_operacion"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_operaciones_pendientes"
+                    }
+                  },
+                  "Property": "origen"
+                }
+              },
+              "queryRef": "v_operaciones_pendientes.origen",
+              "nativeQueryRef": "origen"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_operaciones_pendientes"
+                    }
+                  },
+                  "Property": "referencia"
+                }
+              },
+              "queryRef": "v_operaciones_pendientes.referencia",
+              "nativeQueryRef": "referencia"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_operaciones_pendientes"
+                    }
+                  },
+                  "Property": "fecha_solicitud"
+                }
+              },
+              "queryRef": "v_operaciones_pendientes.fecha_solicitud",
+              "nativeQueryRef": "fecha_solicitud"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_operaciones_pendientes"
+                    }
+                  },
+                  "Property": "monto"
+                }
+              },
+              "queryRef": "v_operaciones_pendientes.monto",
+              "nativeQueryRef": "monto"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "v_operaciones_pendientes"
+                  }
+                },
+                "Property": "fecha_solicitud"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ],
+        "isDefaultSort": false
+      }
+    },
+    "drillFilterOtherVisuals": true,
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Esperando aprobación'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

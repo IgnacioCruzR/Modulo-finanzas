@@ -1,0 +1,92 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
+  "name": "cuentasavance",
+  "position": {
+    "x": 430,
+    "y": 130,
+    "z": 7,
+    "height": 280,
+    "width": 410,
+    "tabOrder": 7
+  },
+  "visual": {
+    "visualType": "barChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_obligaciones"
+                    }
+                  },
+                  "Property": "tipo"
+                }
+              },
+              "queryRef": "v_obligaciones.tipo",
+              "nativeQueryRef": "tipo"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_obligaciones"
+                    }
+                  },
+                  "Property": "Total pagado"
+                }
+              },
+              "queryRef": "v_obligaciones.Total pagado",
+              "nativeQueryRef": "Total pagado"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_obligaciones"
+                    }
+                  },
+                  "Property": "Total pendiente"
+                }
+              },
+              "queryRef": "v_obligaciones.Total pendiente",
+              "nativeQueryRef": "Total pendiente"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true,
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Pagado y pendiente por tipo'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
+  "name": "vencimientos",
+  "position": {
+    "x": 320,
+    "y": 420,
+    "z": 10,
+    "height": 290,
+    "width": 480,
+    "tabOrder": 10
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_vencimientos"
+                    }
+                  },
+                  "Property": "tipo"
+                }
+              },
+              "queryRef": "v_vencimientos.tipo",
+              "nativeQueryRef": "tipo"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_vencimientos"
+                    }
+                  },
+                  "Property": "referencia"
+                }
+              },
+              "queryRef": "v_vencimientos.referencia",
+              "nativeQueryRef": "referencia"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_vencimientos"
+                    }
+                  },
+                  "Property": "fecha_vencimiento"
+                }
+              },
+              "queryRef": "v_vencimientos.fecha_vencimiento",
+              "nativeQueryRef": "fecha_vencimiento"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_vencimientos"
+                    }
+                  },
+                  "Property": "estado"
+                }
+              },
+              "queryRef": "v_vencimientos.estado",
+              "nativeQueryRef": "estado"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_vencimientos"
+                    }
+                  },
+                  "Property": "saldo_pendiente"
+                }
+              },
+              "queryRef": "v_vencimientos.saldo_pendiente",
+              "nativeQueryRef": "saldo_pendiente"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "v_vencimientos"
+                  }
+                },
+                "Property": "fecha_vencimiento"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ],
+        "isDefaultSort": false
+      }
+    },
+    "drillFilterOtherVisuals": true,
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Próximos vencimientos'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

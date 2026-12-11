@@ -1,0 +1,127 @@
+{
+  "config": "{\"version\": \"5.43\", \"activeSectionIndex\": 0, \"linguisticSchemaSyncVersion\": 0, \"objects\": {}}",
+  "layoutOptimization": 0,
+  "sections": [
+    {
+      "name": "ReportSectionResumen",
+      "displayName": "Resumen financiero",
+      "displayOption": 1,
+      "width": 1280,
+      "height": 720,
+      "config": "{}",
+      "filters": "[]",
+      "ordinal": 0,
+      "visualContainers": [
+        {
+          "x": 10,
+          "y": 10,
+          "z": 0,
+          "width": 203,
+          "height": 110,
+          "config": "{\"name\": \"kpi_caja\", \"layouts\": [{\"id\": 0, \"position\": {\"x\": 10, \"y\": 10, \"z\": 0, \"width\": 203, \"height\": 110}}], \"singleVisual\": {\"visualType\": \"card\", \"projections\": {\"Values\": [{\"queryRef\": \"v_caja.Saldo caja\"}]}, \"prototypeQuery\": {\"Version\": 2, \"From\": [{\"Name\": \"v\", \"Entity\": \"v_caja\", \"Type\": 0}], \"Select\": [{\"Measure\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"Saldo caja\"}, \"Name\": \"v_caja.Saldo caja\", \"NativeReferenceName\": \"Saldo caja\"}]}, \"drillFilterOtherVisuals\": true, \"vcObjects\": {\"title\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"true\"}}}, \"text\": {\"expr\": {\"Literal\": {\"Value\": \"'Saldo de caja'\"}}}}}]}, \"objects\": {\"categoryLabels\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"false\"}}}}}]}}}",
+          "filters": "[]"
+        },
+        {
+          "x": 221,
+          "y": 10,
+          "z": 0,
+          "width": 203,
+          "height": 110,
+          "config": "{\"name\": \"kpi_ingresos\", \"layouts\": [{\"id\": 0, \"position\": {\"x\": 221, \"y\": 10, \"z\": 0, \"width\": 203, \"height\": 110}}], \"singleVisual\": {\"visualType\": \"card\", \"projections\": {\"Values\": [{\"queryRef\": \"v_movimientos.Ingresos\"}]}, \"prototypeQuery\": {\"Version\": 2, \"From\": [{\"Name\": \"v\", \"Entity\": \"v_movimientos\", \"Type\": 0}], \"Select\": [{\"Measure\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"Ingresos\"}, \"Name\": \"v_movimientos.Ingresos\", \"NativeReferenceName\": \"Ingresos\"}]}, \"drillFilterOtherVisuals\": true, \"vcObjects\": {\"title\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"true\"}}}, \"text\": {\"expr\": {\"Literal\": {\"Value\": \"'Ingresos registrados'\"}}}}}]}, \"objects\": {\"categoryLabels\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"false\"}}}}}]}}}",
+          "filters": "[]"
+        },
+        {
+          "x": 432,
+          "y": 10,
+          "z": 0,
+          "width": 203,
+          "height": 110,
+          "config": "{\"name\": \"kpi_egresos\", \"layouts\": [{\"id\": 0, \"position\": {\"x\": 432, \"y\": 10, \"z\": 0, \"width\": 203, \"height\": 110}}], \"singleVisual\": {\"visualType\": \"card\", \"projections\": {\"Values\": [{\"queryRef\": \"v_movimientos.Egresos\"}]}, \"prototypeQuery\": {\"Version\": 2, \"From\": [{\"Name\": \"v\", \"Entity\": \"v_movimientos\", \"Type\": 0}], \"Select\": [{\"Measure\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"Egresos\"}, \"Name\": \"v_movimientos.Egresos\", \"NativeReferenceName\": \"Egresos\"}]}, \"drillFilterOtherVisuals\": true, \"vcObjects\": {\"title\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"true\"}}}, \"text\": {\"expr\": {\"Literal\": {\"Value\": \"'Egresos registrados'\"}}}}}]}, \"objects\": {\"categoryLabels\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"false\"}}}}}]}}}",
+          "filters": "[]"
+        },
+        {
+          "x": 643,
+          "y": 10,
+          "z": 0,
+          "width": 203,
+          "height": 110,
+          "config": "{\"name\": \"kpi_cobrar\", \"layouts\": [{\"id\": 0, \"position\": {\"x\": 643, \"y\": 10, \"z\": 0, \"width\": 203, \"height\": 110}}], \"singleVisual\": {\"visualType\": \"card\", \"projections\": {\"Values\": [{\"queryRef\": \"v_obligaciones.Por cobrar\"}]}, \"prototypeQuery\": {\"Version\": 2, \"From\": [{\"Name\": \"v\", \"Entity\": \"v_obligaciones\", \"Type\": 0}], \"Select\": [{\"Measure\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"Por cobrar\"}, \"Name\": \"v_obligaciones.Por cobrar\", \"NativeReferenceName\": \"Por cobrar\"}]}, \"drillFilterOtherVisuals\": true, \"vcObjects\": {\"title\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"true\"}}}, \"text\": {\"expr\": {\"Literal\": {\"Value\": \"'Por cobrar pendiente'\"}}}}}]}, \"objects\": {\"categoryLabels\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"false\"}}}}}]}}}",
+          "filters": "[]"
+        },
+        {
+          "x": 854,
+          "y": 10,
+          "z": 0,
+          "width": 203,
+          "height": 110,
+          "config": "{\"name\": \"kpi_pagar\", \"layouts\": [{\"id\": 0, \"position\": {\"x\": 854, \"y\": 10, \"z\": 0, \"width\": 203, \"height\": 110}}], \"singleVisual\": {\"visualType\": \"card\", \"projections\": {\"Values\": [{\"queryRef\": \"v_obligaciones.Por pagar\"}]}, \"prototypeQuery\": {\"Version\": 2, \"From\": [{\"Name\": \"v\", \"Entity\": \"v_obligaciones\", \"Type\": 0}], \"Select\": [{\"Measure\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"Por pagar\"}, \"Name\": \"v_obligaciones.Por pagar\", \"NativeReferenceName\": \"Por pagar\"}]}, \"drillFilterOtherVisuals\": true, \"vcObjects\": {\"title\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"true\"}}}, \"text\": {\"expr\": {\"Literal\": {\"Value\": \"'Por pagar pendiente'\"}}}}}]}, \"objects\": {\"categoryLabels\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"false\"}}}}}]}}}",
+          "filters": "[]"
+        },
+        {
+          "x": 1065,
+          "y": 10,
+          "z": 0,
+          "width": 203,
+          "height": 110,
+          "config": "{\"name\": \"kpi_aprobacion\", \"layouts\": [{\"id\": 0, \"position\": {\"x\": 1065, \"y\": 10, \"z\": 0, \"width\": 203, \"height\": 110}}], \"singleVisual\": {\"visualType\": \"card\", \"projections\": {\"Values\": [{\"queryRef\": \"v_operaciones.Tasa de aprobación\"}]}, \"prototypeQuery\": {\"Version\": 2, \"From\": [{\"Name\": \"v\", \"Entity\": \"v_operaciones\", \"Type\": 0}], \"Select\": [{\"Measure\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"Tasa de aprobación\"}, \"Name\": \"v_operaciones.Tasa de aprobación\", \"NativeReferenceName\": \"Tasa de aprobación\"}]}, \"drillFilterOtherVisuals\": true, \"vcObjects\": {\"title\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"true\"}}}, \"text\": {\"expr\": {\"Literal\": {\"Value\": \"'Tasa de aprobación'\"}}}}}]}, \"objects\": {\"categoryLabels\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"false\"}}}}}]}}}",
+          "filters": "[]"
+        },
+        {
+          "x": 10,
+          "y": 130,
+          "z": 0,
+          "width": 410,
+          "height": 280,
+          "config": "{\"name\": \"puente\", \"layouts\": [{\"id\": 0, \"position\": {\"x\": 10, \"y\": 130, \"z\": 0, \"width\": 410, \"height\": 280}}], \"singleVisual\": {\"visualType\": \"waterfallChart\", \"projections\": {\"Category\": [{\"queryRef\": \"v_puente_caja.concepto\"}], \"Y\": [{\"queryRef\": \"v_puente_caja.Monto puente\"}]}, \"prototypeQuery\": {\"Version\": 2, \"From\": [{\"Name\": \"v\", \"Entity\": \"v_puente_caja\", \"Type\": 0}], \"Select\": [{\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"concepto\"}, \"Name\": \"v_puente_caja.concepto\", \"NativeReferenceName\": \"concepto\"}, {\"Measure\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"Monto puente\"}, \"Name\": \"v_puente_caja.Monto puente\", \"NativeReferenceName\": \"Monto puente\"}]}, \"drillFilterOtherVisuals\": true, \"vcObjects\": {\"title\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"true\"}}}, \"text\": {\"expr\": {\"Literal\": {\"Value\": \"'Del saldo inicial al saldo actual'\"}}}}}]}}}",
+          "filters": "[]"
+        },
+        {
+          "x": 430,
+          "y": 130,
+          "z": 0,
+          "width": 410,
+          "height": 280,
+          "config": "{\"name\": \"cuentas_avance\", \"layouts\": [{\"id\": 0, \"position\": {\"x\": 430, \"y\": 130, \"z\": 0, \"width\": 410, \"height\": 280}}], \"singleVisual\": {\"visualType\": \"barChart\", \"projections\": {\"Category\": [{\"queryRef\": \"v_obligaciones.tipo\"}], \"Y\": [{\"queryRef\": \"v_obligaciones.Total pagado\"}, {\"queryRef\": \"v_obligaciones.Total pendiente\"}]}, \"prototypeQuery\": {\"Version\": 2, \"From\": [{\"Name\": \"v\", \"Entity\": \"v_obligaciones\", \"Type\": 0}], \"Select\": [{\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"tipo\"}, \"Name\": \"v_obligaciones.tipo\", \"NativeReferenceName\": \"tipo\"}, {\"Measure\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"Total pagado\"}, \"Name\": \"v_obligaciones.Total pagado\", \"NativeReferenceName\": \"Total pagado\"}, {\"Measure\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"Total pendiente\"}, \"Name\": \"v_obligaciones.Total pendiente\", \"NativeReferenceName\": \"Total pendiente\"}]}, \"drillFilterOtherVisuals\": true, \"vcObjects\": {\"title\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"true\"}}}, \"text\": {\"expr\": {\"Literal\": {\"Value\": \"'Pagado y pendiente por tipo'\"}}}}}]}}}",
+          "filters": "[]"
+        },
+        {
+          "x": 850,
+          "y": 130,
+          "z": 0,
+          "width": 420,
+          "height": 280,
+          "config": "{\"name\": \"ops_origen\", \"layouts\": [{\"id\": 0, \"position\": {\"x\": 850, \"y\": 130, \"z\": 0, \"width\": 420, \"height\": 280}}], \"singleVisual\": {\"visualType\": \"barChart\", \"projections\": {\"Category\": [{\"queryRef\": \"v_operaciones.origen\"}], \"Series\": [{\"queryRef\": \"v_operaciones.estado\"}], \"Y\": [{\"queryRef\": \"v_operaciones.Operaciones\"}]}, \"prototypeQuery\": {\"Version\": 2, \"From\": [{\"Name\": \"v\", \"Entity\": \"v_operaciones\", \"Type\": 0}], \"Select\": [{\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"origen\"}, \"Name\": \"v_operaciones.origen\", \"NativeReferenceName\": \"origen\"}, {\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"estado\"}, \"Name\": \"v_operaciones.estado\", \"NativeReferenceName\": \"estado\"}, {\"Measure\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"Operaciones\"}, \"Name\": \"v_operaciones.Operaciones\", \"NativeReferenceName\": \"Operaciones\"}]}, \"drillFilterOtherVisuals\": true, \"vcObjects\": {\"title\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"true\"}}}, \"text\": {\"expr\": {\"Literal\": {\"Value\": \"'Operaciones por origen y estado'\"}}}}}]}}}",
+          "filters": "[]"
+        },
+        {
+          "x": 10,
+          "y": 420,
+          "z": 0,
+          "width": 300,
+          "height": 290,
+          "config": "{\"name\": \"cuentas_estado\", \"layouts\": [{\"id\": 0, \"position\": {\"x\": 10, \"y\": 420, \"z\": 0, \"width\": 300, \"height\": 290}}], \"singleVisual\": {\"visualType\": \"pivotTable\", \"projections\": {\"Rows\": [{\"queryRef\": \"v_obligaciones.tipo\"}], \"Columns\": [{\"queryRef\": \"v_obligaciones.estado\"}], \"Values\": [{\"queryRef\": \"v_obligaciones.Cuentas\"}]}, \"prototypeQuery\": {\"Version\": 2, \"From\": [{\"Name\": \"v\", \"Entity\": \"v_obligaciones\", \"Type\": 0}], \"Select\": [{\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"tipo\"}, \"Name\": \"v_obligaciones.tipo\", \"NativeReferenceName\": \"tipo\"}, {\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"estado\"}, \"Name\": \"v_obligaciones.estado\", \"NativeReferenceName\": \"estado\"}, {\"Measure\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"Cuentas\"}, \"Name\": \"v_obligaciones.Cuentas\", \"NativeReferenceName\": \"Cuentas\"}]}, \"drillFilterOtherVisuals\": true, \"vcObjects\": {\"title\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"true\"}}}, \"text\": {\"expr\": {\"Literal\": {\"Value\": \"'Cuentas por estado'\"}}}}}]}}}",
+          "filters": "[]"
+        },
+        {
+          "x": 320,
+          "y": 420,
+          "z": 0,
+          "width": 480,
+          "height": 290,
+          "config": "{\"name\": \"vencimientos\", \"layouts\": [{\"id\": 0, \"position\": {\"x\": 320, \"y\": 420, \"z\": 0, \"width\": 480, \"height\": 290}}], \"singleVisual\": {\"visualType\": \"tableEx\", \"projections\": {\"Values\": [{\"queryRef\": \"v_vencimientos.tipo\"}, {\"queryRef\": \"v_vencimientos.referencia\"}, {\"queryRef\": \"v_vencimientos.fecha_vencimiento\"}, {\"queryRef\": \"v_vencimientos.estado\"}, {\"queryRef\": \"v_vencimientos.saldo_pendiente\"}]}, \"prototypeQuery\": {\"Version\": 2, \"From\": [{\"Name\": \"v\", \"Entity\": \"v_vencimientos\", \"Type\": 0}], \"Select\": [{\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"tipo\"}, \"Name\": \"v_vencimientos.tipo\", \"NativeReferenceName\": \"tipo\"}, {\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"referencia\"}, \"Name\": \"v_vencimientos.referencia\", \"NativeReferenceName\": \"referencia\"}, {\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"fecha_vencimiento\"}, \"Name\": \"v_vencimientos.fecha_vencimiento\", \"NativeReferenceName\": \"fecha_vencimiento\"}, {\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"estado\"}, \"Name\": \"v_vencimientos.estado\", \"NativeReferenceName\": \"estado\"}, {\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"saldo_pendiente\"}, \"Name\": \"v_vencimientos.saldo_pendiente\", \"NativeReferenceName\": \"saldo_pendiente\"}], \"OrderBy\": [{\"Direction\": 1, \"Expression\": {\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"fecha_vencimiento\"}}}]}, \"drillFilterOtherVisuals\": true, \"vcObjects\": {\"title\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"true\"}}}, \"text\": {\"expr\": {\"Literal\": {\"Value\": \"'Próximos vencimientos'\"}}}}}]}}}",
+          "filters": "[]"
+        },
+        {
+          "x": 810,
+          "y": 420,
+          "z": 0,
+          "width": 460,
+          "height": 290,
+          "config": "{\"name\": \"pendientes\", \"layouts\": [{\"id\": 0, \"position\": {\"x\": 810, \"y\": 420, \"z\": 0, \"width\": 460, \"height\": 290}}], \"singleVisual\": {\"visualType\": \"tableEx\", \"projections\": {\"Values\": [{\"queryRef\": \"v_operaciones_pendientes.id_operacion\"}, {\"queryRef\": \"v_operaciones_pendientes.origen\"}, {\"queryRef\": \"v_operaciones_pendientes.referencia\"}, {\"queryRef\": \"v_operaciones_pendientes.fecha_solicitud\"}, {\"queryRef\": \"v_operaciones_pendientes.monto\"}]}, \"prototypeQuery\": {\"Version\": 2, \"From\": [{\"Name\": \"v\", \"Entity\": \"v_operaciones_pendientes\", \"Type\": 0}], \"Select\": [{\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"id_operacion\"}, \"Name\": \"v_operaciones_pendientes.id_operacion\", \"NativeReferenceName\": \"id_operacion\"}, {\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"origen\"}, \"Name\": \"v_operaciones_pendientes.origen\", \"NativeReferenceName\": \"origen\"}, {\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"referencia\"}, \"Name\": \"v_operaciones_pendientes.referencia\", \"NativeReferenceName\": \"referencia\"}, {\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"fecha_solicitud\"}, \"Name\": \"v_operaciones_pendientes.fecha_solicitud\", \"NativeReferenceName\": \"fecha_solicitud\"}, {\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"monto\"}, \"Name\": \"v_operaciones_pendientes.monto\", \"NativeReferenceName\": \"monto\"}], \"OrderBy\": [{\"Direction\": 1, \"Expression\": {\"Column\": {\"Expression\": {\"SourceRef\": {\"Source\": \"v\"}}, \"Property\": \"fecha_solicitud\"}}}]}, \"drillFilterOtherVisuals\": true, \"vcObjects\": {\"title\": [{\"properties\": {\"show\": {\"expr\": {\"Literal\": {\"Value\": \"true\"}}}, \"text\": {\"expr\": {\"Literal\": {\"Value\": \"'Esperando aprobación'\"}}}}}]}}}",
+          "filters": "[]"
+        }
+      ]
+    }
+  ],
+  "filters": "[]"
+}

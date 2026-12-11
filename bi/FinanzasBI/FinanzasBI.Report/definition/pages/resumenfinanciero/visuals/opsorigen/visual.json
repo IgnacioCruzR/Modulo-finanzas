@@ -1,0 +1,96 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
+  "name": "opsorigen",
+  "position": {
+    "x": 850,
+    "y": 130,
+    "z": 8,
+    "height": 280,
+    "width": 420,
+    "tabOrder": 8
+  },
+  "visual": {
+    "visualType": "barChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_operaciones"
+                    }
+                  },
+                  "Property": "origen"
+                }
+              },
+              "queryRef": "v_operaciones.origen",
+              "nativeQueryRef": "origen"
+            }
+          ]
+        },
+        "Series": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_operaciones"
+                    }
+                  },
+                  "Property": "estado"
+                }
+              },
+              "queryRef": "v_operaciones.estado",
+              "nativeQueryRef": "estado"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_operaciones"
+                    }
+                  },
+                  "Property": "Operaciones"
+                }
+              },
+              "queryRef": "v_operaciones.Operaciones",
+              "nativeQueryRef": "Operaciones"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true,
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Operaciones por origen y estado'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

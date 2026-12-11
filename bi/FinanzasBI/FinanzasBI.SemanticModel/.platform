@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "FinanzasBI"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "05985711-36fa-4304-a26e-e6909c3667a7"
+  }
+}

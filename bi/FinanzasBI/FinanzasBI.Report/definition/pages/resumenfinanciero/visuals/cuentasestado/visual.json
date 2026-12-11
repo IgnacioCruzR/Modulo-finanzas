@@ -1,0 +1,96 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
+  "name": "cuentasestado",
+  "position": {
+    "x": 10,
+    "y": 420,
+    "z": 9,
+    "height": 290,
+    "width": 300,
+    "tabOrder": 9
+  },
+  "visual": {
+    "visualType": "pivotTable",
+    "query": {
+      "queryState": {
+        "Rows": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_obligaciones"
+                    }
+                  },
+                  "Property": "tipo"
+                }
+              },
+              "queryRef": "v_obligaciones.tipo",
+              "nativeQueryRef": "tipo"
+            }
+          ]
+        },
+        "Columns": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_obligaciones"
+                    }
+                  },
+                  "Property": "estado"
+                }
+              },
+              "queryRef": "v_obligaciones.estado",
+              "nativeQueryRef": "estado"
+            }
+          ]
+        },
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "v_obligaciones"
+                    }
+                  },
+                  "Property": "Cuentas"
+                }
+              },
+              "queryRef": "v_obligaciones.Cuentas",
+              "nativeQueryRef": "Cuentas"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true,
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Cuentas por estado'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

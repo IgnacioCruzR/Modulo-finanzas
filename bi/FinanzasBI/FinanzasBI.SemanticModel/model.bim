@@ -1,0 +1,645 @@
+{
+  "compatibilityLevel": 1567,
+  "model": {
+    "culture": "es-ES",
+    "dataAccessOptions": {
+      "legacyRedirects": true,
+      "returnErrorValuesAsNull": true
+    },
+    "defaultPowerBIDataSourceVersion": "powerBI_V3",
+    "sourceQueryCulture": "es-CL",
+    "tables": [
+      {
+        "name": "v_caja",
+        "lineageTag": "2dd6ff0f-8100-4cd3-b844-cbf5f5d89f28",
+        "columns": [
+          {
+            "name": "id_cuenta",
+            "dataType": "int64",
+            "sourceColumn": "id_cuenta",
+            "summarizeBy": "none",
+            "lineageTag": "c01f69b2-92a5-4ad5-81b1-4314c5faf483",
+            "formatString": "0"
+          },
+          {
+            "name": "cuenta",
+            "dataType": "string",
+            "sourceColumn": "cuenta",
+            "summarizeBy": "none",
+            "lineageTag": "f087143f-448d-4e75-be3b-e983665e87f3"
+          },
+          {
+            "name": "moneda",
+            "dataType": "string",
+            "sourceColumn": "moneda",
+            "summarizeBy": "none",
+            "lineageTag": "f61c2929-2bd7-4052-a70b-3052e30e55d9"
+          },
+          {
+            "name": "saldo_inicial",
+            "dataType": "double",
+            "sourceColumn": "saldo_inicial",
+            "summarizeBy": "none",
+            "lineageTag": "463e4cab-fe1b-4695-804c-c186d118f1e7",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0"
+          },
+          {
+            "name": "saldo_actual",
+            "dataType": "double",
+            "sourceColumn": "saldo_actual",
+            "summarizeBy": "none",
+            "lineageTag": "fc09b27b-396a-410c-aa47-5322ab86a83c",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "v_caja",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Origen = PostgreSQL.Database(Servidor, BaseDatos),",
+                "    Datos = Origen{[Schema=\"bi\",Item=\"v_caja\"]}[Data]",
+                "in",
+                "    Datos"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "PBI_ResultType",
+            "value": "Table"
+          }
+        ],
+        "measures": [
+          {
+            "name": "Saldo caja",
+            "expression": "SUM(v_caja[saldo_actual])",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0",
+            "lineageTag": "82df2abd-55ad-45cf-9c34-d22349d47c99"
+          }
+        ]
+      },
+      {
+        "name": "v_puente_caja",
+        "lineageTag": "569bb9dd-7100-4bca-b587-7ba60eb2d546",
+        "columns": [
+          {
+            "name": "orden",
+            "dataType": "int64",
+            "sourceColumn": "orden",
+            "summarizeBy": "none",
+            "lineageTag": "3b1ab8bc-a8d5-400c-9cd1-3068c9bc3c1a",
+            "formatString": "0"
+          },
+          {
+            "name": "concepto",
+            "dataType": "string",
+            "sourceColumn": "concepto",
+            "summarizeBy": "none",
+            "lineageTag": "d15452fc-7e90-4c2f-a39d-b38326469cb4",
+            "sortByColumn": "orden"
+          },
+          {
+            "name": "monto",
+            "dataType": "double",
+            "sourceColumn": "monto",
+            "summarizeBy": "none",
+            "lineageTag": "cb0bc6b6-57b1-48d7-945c-ba8c82a7ab89",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "v_puente_caja",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Origen = PostgreSQL.Database(Servidor, BaseDatos),",
+                "    Datos = Origen{[Schema=\"bi\",Item=\"v_puente_caja\"]}[Data]",
+                "in",
+                "    Datos"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "PBI_ResultType",
+            "value": "Table"
+          }
+        ],
+        "measures": [
+          {
+            "name": "Monto puente",
+            "expression": "SUM(v_puente_caja[monto])",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0",
+            "lineageTag": "a67a1e32-b2b8-4a6e-a67a-be3a0b518a39"
+          }
+        ]
+      },
+      {
+        "name": "v_movimientos",
+        "lineageTag": "a8044fb9-ed9c-4acd-a594-bb2b4f6d892d",
+        "columns": [
+          {
+            "name": "id_mov_fin",
+            "dataType": "int64",
+            "sourceColumn": "id_mov_fin",
+            "summarizeBy": "none",
+            "lineageTag": "98f8666a-bef4-4bda-b7a9-11743ba762c0",
+            "formatString": "0"
+          },
+          {
+            "name": "id_operacion",
+            "dataType": "int64",
+            "sourceColumn": "id_operacion",
+            "summarizeBy": "none",
+            "lineageTag": "fc812cd9-e71e-49a5-a446-4fcff4aa8c5d",
+            "formatString": "0"
+          },
+          {
+            "name": "tipo_flujo",
+            "dataType": "string",
+            "sourceColumn": "tipo_flujo",
+            "summarizeBy": "none",
+            "lineageTag": "ec6f6969-5336-48c3-b046-572f992162c6"
+          },
+          {
+            "name": "monto",
+            "dataType": "double",
+            "sourceColumn": "monto",
+            "summarizeBy": "none",
+            "lineageTag": "46ea22e2-11c8-4334-89e2-f38cf0aa8b16",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0"
+          },
+          {
+            "name": "monto_con_signo",
+            "dataType": "double",
+            "sourceColumn": "monto_con_signo",
+            "summarizeBy": "none",
+            "lineageTag": "846e9521-fd91-4082-bbf7-fcf9558c61c1",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0"
+          },
+          {
+            "name": "fecha_movimiento",
+            "dataType": "dateTime",
+            "sourceColumn": "fecha_movimiento",
+            "summarizeBy": "none",
+            "lineageTag": "c3a0b156-dfa5-4b2b-ba21-180db44214b4",
+            "formatString": "dd-mm-yyyy hh:nn"
+          },
+          {
+            "name": "fecha",
+            "dataType": "dateTime",
+            "sourceColumn": "fecha",
+            "summarizeBy": "none",
+            "lineageTag": "bca9a401-6e9c-48ff-9262-424e46a6f280",
+            "formatString": "dd-mm-yyyy"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "v_movimientos",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Origen = PostgreSQL.Database(Servidor, BaseDatos),",
+                "    Datos = Origen{[Schema=\"bi\",Item=\"v_movimientos\"]}[Data]",
+                "in",
+                "    Datos"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "PBI_ResultType",
+            "value": "Table"
+          }
+        ],
+        "measures": [
+          {
+            "name": "Ingresos",
+            "expression": "CALCULATE(SUM(v_movimientos[monto]), v_movimientos[tipo_flujo] = \"ingreso\")",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0",
+            "lineageTag": "679c63e1-3ee8-4fd2-8f7d-a5a425232902"
+          },
+          {
+            "name": "Egresos",
+            "expression": "CALCULATE(SUM(v_movimientos[monto]), v_movimientos[tipo_flujo] = \"egreso\")",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0",
+            "lineageTag": "742e5f06-17ba-441f-9e17-11981bb77059"
+          }
+        ]
+      },
+      {
+        "name": "v_obligaciones",
+        "lineageTag": "01b44b18-9302-4367-a9b7-da67640acec8",
+        "columns": [
+          {
+            "name": "tipo",
+            "dataType": "string",
+            "sourceColumn": "tipo",
+            "summarizeBy": "none",
+            "lineageTag": "4a4353f4-f10b-49a2-b7dc-b783d32f8574"
+          },
+          {
+            "name": "referencia",
+            "dataType": "string",
+            "sourceColumn": "referencia",
+            "summarizeBy": "none",
+            "lineageTag": "e9d8e1ce-5511-42ed-9091-5a3e43551b3f"
+          },
+          {
+            "name": "monto_total",
+            "dataType": "double",
+            "sourceColumn": "monto_total",
+            "summarizeBy": "none",
+            "lineageTag": "a724cbe3-533c-4098-b45d-157338f01318",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0"
+          },
+          {
+            "name": "saldo_pendiente",
+            "dataType": "double",
+            "sourceColumn": "saldo_pendiente",
+            "summarizeBy": "none",
+            "lineageTag": "c7564984-294f-42bf-8a03-0fee0807a952",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0"
+          },
+          {
+            "name": "pagado",
+            "dataType": "double",
+            "sourceColumn": "pagado",
+            "summarizeBy": "none",
+            "lineageTag": "17b9b921-33a0-46bb-bfd3-a1ddb3946fb9",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0"
+          },
+          {
+            "name": "estado",
+            "dataType": "string",
+            "sourceColumn": "estado",
+            "summarizeBy": "none",
+            "lineageTag": "a55a660b-b082-4969-bff3-a072608d44aa"
+          },
+          {
+            "name": "fecha_emision",
+            "dataType": "dateTime",
+            "sourceColumn": "fecha_emision",
+            "summarizeBy": "none",
+            "lineageTag": "1e3d9692-d642-4fe4-9afb-7a03cb8acd63",
+            "formatString": "dd-mm-yyyy"
+          },
+          {
+            "name": "fecha_vencimiento",
+            "dataType": "dateTime",
+            "sourceColumn": "fecha_vencimiento",
+            "summarizeBy": "none",
+            "lineageTag": "a915ed66-1f86-4e50-a0ea-307838e5b5f9",
+            "formatString": "dd-mm-yyyy"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "v_obligaciones",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Origen = PostgreSQL.Database(Servidor, BaseDatos),",
+                "    Datos = Origen{[Schema=\"bi\",Item=\"v_obligaciones\"]}[Data]",
+                "in",
+                "    Datos"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "PBI_ResultType",
+            "value": "Table"
+          }
+        ],
+        "measures": [
+          {
+            "name": "Por cobrar",
+            "expression": "CALCULATE(SUM(v_obligaciones[saldo_pendiente]), v_obligaciones[tipo] = \"Por cobrar\")",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0",
+            "lineageTag": "77e02303-d624-4f56-91d5-8c4757b72009"
+          },
+          {
+            "name": "Por pagar",
+            "expression": "CALCULATE(SUM(v_obligaciones[saldo_pendiente]), v_obligaciones[tipo] = \"Por pagar\")",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0",
+            "lineageTag": "78bf77aa-ac1f-4316-92c5-87f6c8a8c04c"
+          },
+          {
+            "name": "Total pagado",
+            "expression": "SUM(v_obligaciones[pagado])",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0",
+            "lineageTag": "b2cf1aea-ce7b-4f7f-8f30-9af5760ca9b3"
+          },
+          {
+            "name": "Total pendiente",
+            "expression": "SUM(v_obligaciones[saldo_pendiente])",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0",
+            "lineageTag": "ea550361-f5d3-42fc-b1fc-2bbba96960bc"
+          },
+          {
+            "name": "Cuentas",
+            "expression": "COUNTROWS(v_obligaciones)",
+            "formatString": "#,0",
+            "lineageTag": "88db9fa7-e5c4-4064-b2cf-0918f9059a99"
+          }
+        ]
+      },
+      {
+        "name": "v_vencimientos",
+        "lineageTag": "25daaf94-2a34-4e0f-b89b-f42682b7c66a",
+        "columns": [
+          {
+            "name": "tipo",
+            "dataType": "string",
+            "sourceColumn": "tipo",
+            "summarizeBy": "none",
+            "lineageTag": "d50f4543-decf-468d-8f43-6a57b8151db3"
+          },
+          {
+            "name": "referencia",
+            "dataType": "string",
+            "sourceColumn": "referencia",
+            "summarizeBy": "none",
+            "lineageTag": "aaa4cc13-f0cd-4fb1-892b-9e9668773d10"
+          },
+          {
+            "name": "fecha_vencimiento",
+            "dataType": "dateTime",
+            "sourceColumn": "fecha_vencimiento",
+            "summarizeBy": "none",
+            "lineageTag": "9f677e85-5f91-44b3-806e-a3340912cd9c",
+            "formatString": "dd-mm-yyyy"
+          },
+          {
+            "name": "estado",
+            "dataType": "string",
+            "sourceColumn": "estado",
+            "summarizeBy": "none",
+            "lineageTag": "1e52b564-aefa-4a35-b9cf-de72b734ab09"
+          },
+          {
+            "name": "saldo_pendiente",
+            "dataType": "double",
+            "sourceColumn": "saldo_pendiente",
+            "summarizeBy": "none",
+            "lineageTag": "6242db6f-db73-4083-a524-e571bfec6991",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "v_vencimientos",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Origen = PostgreSQL.Database(Servidor, BaseDatos),",
+                "    Datos = Origen{[Schema=\"bi\",Item=\"v_vencimientos\"]}[Data]",
+                "in",
+                "    Datos"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "PBI_ResultType",
+            "value": "Table"
+          }
+        ]
+      },
+      {
+        "name": "v_operaciones",
+        "lineageTag": "27d2c0f5-ce77-47f2-af4f-b6cd9b4fe009",
+        "columns": [
+          {
+            "name": "id_operacion",
+            "dataType": "int64",
+            "sourceColumn": "id_operacion",
+            "summarizeBy": "none",
+            "lineageTag": "8c3c9712-b6d6-4f10-8e7a-5f00ccf818d7",
+            "formatString": "0"
+          },
+          {
+            "name": "origen",
+            "dataType": "string",
+            "sourceColumn": "origen",
+            "summarizeBy": "none",
+            "lineageTag": "6839ee0a-9d98-49bd-b903-f3ac42d54145"
+          },
+          {
+            "name": "referencia",
+            "dataType": "string",
+            "sourceColumn": "referencia",
+            "summarizeBy": "none",
+            "lineageTag": "0e59a354-158f-422b-b552-a2308751273d"
+          },
+          {
+            "name": "monto",
+            "dataType": "double",
+            "sourceColumn": "monto",
+            "summarizeBy": "none",
+            "lineageTag": "0834b46e-5e15-4b53-95c9-cd4f301dd603",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0"
+          },
+          {
+            "name": "metodo_pago",
+            "dataType": "string",
+            "sourceColumn": "metodo_pago",
+            "summarizeBy": "none",
+            "lineageTag": "01054f7a-c039-4941-92fb-8e7c9134800c"
+          },
+          {
+            "name": "estado",
+            "dataType": "string",
+            "sourceColumn": "estado",
+            "summarizeBy": "none",
+            "lineageTag": "8fdcbb3e-64e7-42ad-8556-6184d4d7dde8"
+          },
+          {
+            "name": "fecha_solicitud",
+            "dataType": "dateTime",
+            "sourceColumn": "fecha_solicitud",
+            "summarizeBy": "none",
+            "lineageTag": "46a7553e-83d2-4af9-9f63-235cc7f253cc",
+            "formatString": "dd-mm-yyyy hh:nn"
+          },
+          {
+            "name": "fecha_ejecucion",
+            "dataType": "dateTime",
+            "sourceColumn": "fecha_ejecucion",
+            "summarizeBy": "none",
+            "lineageTag": "267eb3db-9609-4ff2-97ff-626c3e2ec071",
+            "formatString": "dd-mm-yyyy hh:nn"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "v_operaciones",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Origen = PostgreSQL.Database(Servidor, BaseDatos),",
+                "    Datos = Origen{[Schema=\"bi\",Item=\"v_operaciones\"]}[Data]",
+                "in",
+                "    Datos"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "PBI_ResultType",
+            "value": "Table"
+          }
+        ],
+        "measures": [
+          {
+            "name": "Operaciones",
+            "expression": "COUNTROWS(v_operaciones)",
+            "formatString": "#,0",
+            "lineageTag": "77941910-4e73-46b4-b842-b29a65f33911"
+          },
+          {
+            "name": "Ops pendientes",
+            "expression": "CALCULATE(COUNTROWS(v_operaciones), v_operaciones[estado] = \"pendiente\")",
+            "formatString": "#,0",
+            "lineageTag": "ecd48a28-add3-4194-963a-58ff4bb2eec2"
+          },
+          {
+            "name": "Tasa de aprobación",
+            "expression": "DIVIDE(CALCULATE(COUNTROWS(v_operaciones), v_operaciones[estado] = \"ejecutada\"), CALCULATE(COUNTROWS(v_operaciones), v_operaciones[estado] <> \"pendiente\"))",
+            "formatString": "0.0 %;-0.0 %;0.0 %",
+            "lineageTag": "e675f245-99f0-4d72-b168-11d9997b80ba"
+          }
+        ]
+      },
+      {
+        "name": "v_operaciones_pendientes",
+        "lineageTag": "03160544-87f2-47f8-a68b-678e3c2b1589",
+        "columns": [
+          {
+            "name": "id_operacion",
+            "dataType": "int64",
+            "sourceColumn": "id_operacion",
+            "summarizeBy": "none",
+            "lineageTag": "8273e0dc-8ad4-4801-8625-571404a0f757",
+            "formatString": "0"
+          },
+          {
+            "name": "origen",
+            "dataType": "string",
+            "sourceColumn": "origen",
+            "summarizeBy": "none",
+            "lineageTag": "9b90eedd-e933-424f-b409-84fabaf318c3"
+          },
+          {
+            "name": "referencia",
+            "dataType": "string",
+            "sourceColumn": "referencia",
+            "summarizeBy": "none",
+            "lineageTag": "11867e05-63ba-43e5-ad2f-a35c2ef7da13"
+          },
+          {
+            "name": "fecha_solicitud",
+            "dataType": "dateTime",
+            "sourceColumn": "fecha_solicitud",
+            "summarizeBy": "none",
+            "lineageTag": "004d3e45-fecd-49af-bcb5-9ad168555d1c",
+            "formatString": "dd-mm-yyyy hh:nn"
+          },
+          {
+            "name": "monto",
+            "dataType": "double",
+            "sourceColumn": "monto",
+            "summarizeBy": "none",
+            "lineageTag": "20a23f8c-eb73-49fd-8e23-2e47b2c781ba",
+            "formatString": "\"$\"#,0;-\"$\"#,0;\"$\"#,0"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "v_operaciones_pendientes",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Origen = PostgreSQL.Database(Servidor, BaseDatos),",
+                "    Datos = Origen{[Schema=\"bi\",Item=\"v_operaciones_pendientes\"]}[Data]",
+                "in",
+                "    Datos"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "PBI_ResultType",
+            "value": "Table"
+          }
+        ]
+      }
+    ],
+    "expressions": [
+      {
+        "name": "Servidor",
+        "kind": "m",
+        "lineageTag": "6ff71581-5794-4de4-b3eb-ff77923ebfc5",
+        "expression": "\"localhost:5433\" meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]",
+        "annotations": [
+          {
+            "name": "PBI_ResultType",
+            "value": "Text"
+          }
+        ]
+      },
+      {
+        "name": "BaseDatos",
+        "kind": "m",
+        "lineageTag": "5b7fd15a-f357-4b42-958b-6cc6066b60a0",
+        "expression": "\"erp_local\" meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]",
+        "annotations": [
+          {
+            "name": "PBI_ResultType",
+            "value": "Text"
+          }
+        ]
+      }
+    ],
+    "annotations": [
+      {
+        "name": "PBI_QueryOrder",
+        "value": "[\"Servidor\", \"BaseDatos\", \"v_caja\", \"v_puente_caja\", \"v_movimientos\", \"v_obligaciones\", \"v_vencimientos\", \"v_operaciones\", \"v_operaciones_pendientes\"]"
+      },
+      {
+        "name": "__PBI_TimeIntelligenceEnabled",
+        "value": "0"
+      },
+      {
+        "name": "PBIDesktopVersion",
+        "value": "2.140.0.0"
+      }
+    ]
+  }
+}

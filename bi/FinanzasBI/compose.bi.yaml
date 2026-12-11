@@ -1,0 +1,10 @@
+# Complemento local para Power BI. Se usa junto a compose.yaml:
+#   docker compose -f compose.yaml -f compose.bi.yaml up -d postgres
+# Publica PostgreSQL solo en este PC (127.0.0.1) y carga los datos de prueba
+# de 07_seeders.sql cuando se crea el volumen.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${FINANZAS_BI_PORT:-5433}:5432"
+    environment:
+      FINANZAS_SEED_DEMO: "true"
