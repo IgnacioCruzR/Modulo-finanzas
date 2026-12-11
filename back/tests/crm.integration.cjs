@@ -139,7 +139,8 @@ test('CRM persiste la notificación y su lectura sin modificar el estado financi
     assert.deepEqual(lecturas[0].body, lecturas[1].body);
     assert.equal(lecturas[0].body.datos.estado_crm, 'pendiente');
     await enviar(e, 200);
-    assert.deepEqual((await ver(17)).body, lecturas[0].body);
+    // La consulta agrega estado_vigente (false: la API efímera no consulta CRM); la lectura devuelve la fila guardada.
+    assert.deepEqual((await ver(17)).body, { ...lecturas[0].body, estado_vigente: false });
     const otraSesion = new JwtService({ secret: env.JWT_SECRET }).sign({ sub: 9999, username: 'admin-qa', role: 'ADMIN' });
     const otraLectura = await pedir(`${notificaciones}/17`, 200, { token: otraSesion });
     assert.equal(otraLectura.body.leido_en, null);
