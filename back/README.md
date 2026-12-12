@@ -7,7 +7,7 @@ Aprobar ejecuta en una transacción; sin cuotas ni nóminas. Los modelos siguien
 
 El contenido siguiente se conserva para el trabajo previo del equipo. Sus
 entidades y rutas no se registran en la API v2 y su Compose no se usa con la base
-actual. Para arrancar Finanzas usa el Compose de la raíz. [Guía de Docker Compose](../database/local/USO_LOCAL.md#base-compartida-del-profesor-neon)
+actual. Para arrancar Finanzas usa el Compose de la raíz. [Guía de Docker Compose](../database/local/USO_LOCAL.md#integración-local-en-un-mismo-pc)
 No ejecutar los scripts de creación históricos sobre la base v2.
 
 
